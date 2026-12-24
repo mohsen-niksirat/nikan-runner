@@ -998,6 +998,28 @@ function applyEquippedBoardStyle() {
 }
 applyEquippedBoardStyle();
 
+/* ---------- Visible Jetpack Mesh (shown during Jetpack flight!) ---------- */
+const jetpackGroup = new THREE.Group();
+const jpBodyMat = new THREE.MeshStandardMaterial({ color: 0x262d3d, roughness: 0.3, metalness: 0.8 });
+const jpGlowMat = new THREE.MeshBasicMaterial({ color: 0xffa838 });
+for (const sx of [-0.18, 0.18]) {
+  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.62, 12), jpBodyMat);
+  tank.position.set(sx, 1.08, 0.28);
+  jetpackGroup.add(tank);
+  const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.16, 10), mats.steel);
+  nozzle.position.set(sx, 0.72, 0.28);
+  jetpackGroup.add(nozzle);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.55, 8), jpGlowMat);
+  flame.rotation.x = Math.PI;
+  flame.position.set(sx, 0.42, 0.28);
+  jetpackGroup.add(flame);
+}
+const jpBridge = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.12), mats.neonB);
+jpBridge.position.set(0, 1.12, 0.24);
+jetpackGroup.add(jpBridge);
+jetpackGroup.visible = false;
+playerRoot.add(jetpackGroup);
+
 /* ---------- Villain Chaser (sword f — 113-joint Rigged Model) ---------- */
 const chaserRoot = new THREE.Group();
 chaserRoot.position.set(0, 0, 12);
@@ -1397,23 +1419,62 @@ function makeRampTram() {
   const g = new THREE.Group();
   const len = 7.4;
   const h = 2.4;
+  const rampStartZ = 5.8; // bottom edge facing oncoming player (+Z)
+  const rampEndZ = 1.2;   // top edge meeting tram roof
+  const bodyEndZ = -6.2;  // rear edge of tram roof
+
+  // Sleek cyber tram body spanning localZ [-6.2, +1.2]
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.14, h, len), mats.tramBody);
   body.position.set(0, h * 0.5, -2.5);
   body.castShadow = true;
+  body.receiveShadow = true;
   g.add(body);
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, len - 0.4), mats.neonA);
-  strip.position.set(0, h + 0.05, -2.5);
-  g.add(strip);
-  const rampLen = 4.6;
-  const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.18, rampLen), mats.steel);
-  ramp.position.set(0, h * 0.5, 1.2 + rampLen * 0.42);
-  ramp.rotation.x = Math.atan2(h, rampLen);
-  g.add(ramp);
-  const rampGlow = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, rampLen - 0.2), mats.neonB);
-  rampGlow.position.set(0, h * 0.5 + 0.11, 1.2 + rampLen * 0.42);
-  rampGlow.rotation.x = Math.atan2(h, rampLen);
-  g.add(rampGlow);
-  g.userData = { type: 'ramp', halfW: 1.04, height: h, halfD: 6.2, rampStartZ: 5.4, rampEndZ: 1.2, bodyEndZ: -6.2 };
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.72, len - 0.5), mats.tramGlass);
+  cabin.position.set(0, h * 0.68, -2.5);
+  g.add(cabin);
+  // Roof rails & subtle dark deck (NOT blinding flat orange!)
+  const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.08, len), mats.steel);
+  roofDeck.position.set(0, h + 0.04, -2.5);
+  g.add(roofDeck);
+  for (const sx of [-0.94, 0.94]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, len - 0.2), mats.neonB);
+    rail.position.set(sx, h + 0.09, -2.5);
+    g.add(rail);
+  }
+
+  // Solid triangular ramp wedge spanning EXACTLY localZ [+5.8 -> +1.2], y [0 -> 2.4]
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.lineTo(rampStartZ - rampEndZ, 0);
+  shape.lineTo(rampStartZ - rampEndZ, h);
+  shape.closePath();
+  const wedgeGeo = new THREE.ExtrudeGeometry(shape, { depth: 2.08, bevelEnabled: false });
+  // Rotate so X-axis of 2D shape points along -Z, depth centers along X
+  wedgeGeo.translate(0, 0, -1.04);
+  wedgeGeo.rotateY(Math.PI / 2);
+  // After rotateY(+PI/2): local x -> -z, local z -> x. So (x=0,y=0) is at z=0, (x=4.6,y=2.4) is at z=-4.6
+  wedgeGeo.translate(0, 0, rampStartZ);
+  const wedge = new THREE.Mesh(wedgeGeo, mats.steel);
+  wedge.castShadow = true;
+  wedge.receiveShadow = true;
+  g.add(wedge);
+
+  // Glowing side accent rails right along the sloped surface
+  const slopeLen = Math.hypot(rampStartZ - rampEndZ, h);
+  const slopeAng = Math.atan2(h, rampStartZ - rampEndZ);
+  for (const sx of [-0.96, 0.96]) {
+    const sRail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, slopeLen), mats.neonA);
+    sRail.position.set(sx, h * 0.5 + 0.04, (rampStartZ + rampEndZ) * 0.5);
+    sRail.rotation.x = slopeAng;
+    g.add(sRail);
+  }
+  // Subtle center hazard stripe strip on the ramp
+  const chev = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, slopeLen - 0.3), mats.hazard);
+  chev.position.set(0, h * 0.5 + 0.03, (rampStartZ + rampEndZ) * 0.5);
+  chev.rotation.x = slopeAng;
+  g.add(chev);
+
+  g.userData = { type: 'ramp', halfW: 1.04, height: h, halfD: 6.2, rampStartZ, rampEndZ, bodyEndZ };
   return g;
 }
 
@@ -1946,6 +2007,7 @@ function startRun(mode = runMode) {
   boardsOwned = save.boardStock;
   applyEquippedBoardStyle();
   hoverboardGroup.visible = false;
+  jetpackGroup.visible = false;
   boardCountEl.textContent = boardsOwned;
   finishArch.visible = false;
 
@@ -1982,6 +2044,8 @@ function finishStage() {
   celebrateConfettiTimer = 0.25;
   hud.classList.add('hidden');
   touchControls.classList.add('hidden');
+  jetpackTimer = 0;
+  jetpackGroup.visible = false;
   finishArch.visible = false;
   clearEntities();
   sfx.win();
@@ -2137,6 +2201,8 @@ function returnToMenu() {
   groundY = 0;
   isSliding = false;
   hoverboardGroup.visible = false;
+  jetpackTimer = 0;
+  jetpackGroup.visible = false;
   orbit.enabled = false;
   hud.classList.add('hidden');
   pauseOverlay.classList.add('hidden');
@@ -2316,12 +2382,20 @@ function animate(now) {
     if (sneakerTimer > 0) sneakerTimer -= dt;
     if (jetpackTimer > 0) {
       jetpackTimer -= dt;
+      jetpackGroup.visible = true;
       jetpackCoinTimer -= dt;
       if (jetpackCoinTimer <= 0) {
-        spawnCoin(Math.floor(Math.random() * 3), -44, 5.9);
-        jetpackCoinTimer = 0.22;
+        // Spawn clean reachable coin ribbon directly ahead at flight height!
+        spawnCoin(laneIdx, -42, 4.45);
+        spawnBurst(new THREE.Vector3(playerX, playerY + 0.25, 0.3), 0xffa838, 3, 4.2);
+        jetpackCoinTimer = 0.19;
       }
-      if (jetpackTimer <= 0) showToast('جت‌پک تموم شد!');
+      if (jetpackTimer <= 0) {
+        jetpackGroup.visible = false;
+        showToast('جت‌پک تموم شد!');
+      }
+    } else {
+      jetpackGroup.visible = false;
     }
 
     const targetX = LANES[laneIdx];
@@ -2344,10 +2418,12 @@ function animate(now) {
       const d = o.userData;
       const inX = Math.abs(playerX - o.position.x) < d.halfW + 0.28;
       if (d.type === 'ramp' && inX) {
+        // EXACT local coordinates: ramp slopes from localZ=+5.8 (y=0) up to localZ=+1.2 (y=2.4), roof=[-6.2..+1.2]
         const localZ = -o.position.z;
-        if (localZ >= -d.rampStartZ && localZ <= -d.rampEndZ) {
-          groundY = Math.max(groundY, ((localZ + d.rampStartZ) / (d.rampStartZ - d.rampEndZ)) * d.height);
-        } else if (localZ > -d.rampEndZ && localZ <= -d.bodyEndZ) {
+        if (localZ <= d.rampStartZ && localZ >= d.rampEndZ) {
+          const t = (d.rampStartZ - localZ) / (d.rampStartZ - d.rampEndZ);
+          groundY = Math.max(groundY, t * d.height);
+        } else if (localZ < d.rampEndZ && localZ >= d.bodyEndZ) {
           groundY = Math.max(groundY, d.height);
         }
       } else if (d.type === 'tram' && inX) {
@@ -2359,9 +2435,9 @@ function animate(now) {
     }
 
     const boardHoverY = activeBoardTimer > 0 ? (getActiveBoard().id === 'sky' ? 1.15 : 0.22) : 0;
-    const effectiveGround = jetpackTimer > 0 ? 5.2 : Math.max(groundY, boardHoverY);
+    const effectiveGround = jetpackTimer > 0 ? 4.1 : Math.max(groundY, boardHoverY);
     if (jetpackTimer > 0) {
-      playerY += (5.2 - playerY) * (1 - Math.exp(-dt * 6));
+      playerY += (4.1 - playerY) * (1 - Math.exp(-dt * 6));
       playerVelY = 0;
     } else if (activeBoardTimer > 0 && playerY <= effectiveGround + 0.3) {
       playerY += (effectiveGround - playerY) * (1 - Math.exp(-dt * 12));
@@ -2388,7 +2464,14 @@ function animate(now) {
       const boardObj = activeBoardTimer > 0 ? getActiveBoard() : null;
       for (const o of obstacles) {
         const d = o.userData;
-        if (d.type === 'ramp') continue;
+        if (d.type === 'ramp') {
+          // Solid side-wall check on tram body behind the ramp (can't clip sideways through it!)
+          const localZ = -o.position.z;
+          if (Math.abs(playerX - o.position.x) < d.halfW + 0.14 && localZ < d.rampEndZ - 0.1 && localZ >= d.bodyEndZ) {
+            if (playerY < d.height - 0.6) triggerHit(new THREE.Vector3(playerX, playerY + 0.8, 0), false);
+          }
+          continue;
+        }
         if (Math.abs(playerX - o.position.x) >= d.halfW + 0.14 || Math.abs(o.position.z) >= d.halfD + 0.22) continue;
         if (d.type === 'low') {
           if (playerY < d.height - 0.18) {
@@ -2507,6 +2590,10 @@ function animate(now) {
     if (isSliding && !animActions.slide) {
       characterAnchor.rotation.x = -0.35 + recoilX;
       characterAnchor.scale.set(1.04, 0.62, 1.04);
+    } else if (jetpackTimer > 0) {
+      // Forward flying rocket pose while on Jetpack!
+      characterAnchor.rotation.x = 0.38;
+      characterAnchor.scale.set(1, 1, 1);
     } else if (isAirborne && !animActions.jump) {
       characterAnchor.rotation.x = 0.14 + recoilX;
       characterAnchor.scale.set(0.97, 1.04, 0.97);
