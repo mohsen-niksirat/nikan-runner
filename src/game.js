@@ -1150,14 +1150,30 @@ function playAnim(name, speed = 1, fade = 0.2) {
   activeAction = next;
 }
 
-function loadCharacter() {
+function loadCharacter(isSwap = false) {
   const activeChar = CHARACTER_ROSTER.find((c) => c.id === save.selectedChar) || CHARACTER_ROSTER[0];
   const draco = new DRACOLoader();
   draco.setDecoderPath('./vendor/draco/'); // 100% offline local decoder!
   const loader = new GLTFLoader();
   loader.setDRACOLoader(draco);
 
-  loadingStatus.textContent = 'در حال بارگذاری مدل دویدن نیکان...';
+  // Cleanly remove previous character when hot-swapping from Characters menu
+  if (isSwap) {
+    if (mixer) {
+      mixer.stopAllAction();
+      mixer = null;
+    }
+    Object.keys(animActions).forEach((k) => { delete animActions[k]; });
+    activeAction = null;
+    isRigged = false;
+    if (characterModel) {
+      characterAnchor.remove(characterModel);
+      characterModel = null;
+    }
+    showToast(`در حال بارگذاری ${activeChar.name}...`);
+  } else {
+    loadingStatus.textContent = `در حال بارگذاری مدل ${activeChar.name}...`;
+  }
   loader.load(
     activeChar.modelRun,
     (gltf) => {
@@ -1200,8 +1216,7 @@ function loadCharacter() {
       // Attach extra 52-joint animation clips (Walk, Jump, Slide, Dance) to the same AnimationMixer!
       const extraClips = [
         { key: 'walk', url: activeChar.modelWalk, once: false, yawOffset: 0 },
-        // Measured exact Hips yaw in Regular_Jump: -36.0° vs Running +2.3° -> counter-rotate +38.3°!
-        { key: 'jump', url: activeChar.modelJump, once: true, yawOffset: (38.3 * Math.PI) / 180 },
+        { key: 'jump', url: activeChar.modelJump, once: true, yawOffset: ((activeChar.jumpYawOffsetDeg || 0) * Math.PI) / 180 },
         { key: 'slide', url: activeChar.modelSlide, once: true, yawOffset: 0 },
         { key: 'dance', url: activeChar.modelDance, once: false, yawOffset: 0 },
       ].filter((c) => !!c.url);
@@ -1214,10 +1229,11 @@ function loadCharacter() {
           loadingBar.style.width = `${68 + Math.round((done / extraClips.length) * 32)}%`;
           if (done >= extraClips.length) {
             const loadedKeys = Object.keys(animActions).length;
-            rigStatusEl.textContent = `ریگ ۵۲ مفضلی متصل شد (${loadedKeys} انیمیشن واقعی ✓)`;
+            rigStatusEl.textContent = `${activeChar.name}: ریگ ۵۲ مفصلی (${loadedKeys} انیمیشن ✓)`;
             if (state === 'menu' && animActions.walk) playAnim('walk', 0.92, 0.2);
             loadingBar.style.width = '100%';
-            setTimeout(() => loadingScreen.classList.add('done'), 220);
+            if (!isSwap) setTimeout(() => loadingScreen.classList.add('done'), 220);
+            else showToast(`${activeChar.name} انتخاب شد! ✨`);
           }
         };
 
@@ -1864,16 +1880,34 @@ function renderCharsGrid() {
     const isActive = ch.id === save.selectedChar;
     const locked = !ch.unlockedByDefault;
     return `
-      <div class="char-card ${isActive ? 'active' : ''} ${locked ? 'locked' : ''}">
+      <div class="char-card ${isActive ? 'active' : ''} ${locked ? 'locked' : ''}" data-char-id="${ch.id}" style="${locked ? '' : 'cursor:pointer'}">
         <div class="char-info">
           <h4>${ch.name}</h4>
           <div class="char-era">${ch.era}</div>
           <p class="char-desc">${locked ? ch.unlockHint : ch.description}</p>
         </div>
-        <span class="char-badge">${isActive ? 'انتخاب شده' : locked ? 'قفل' : 'انتخاب'}</span>
+        ${isActive
+          ? `<span class="char-badge">انتخاب شده ✓</span>`
+          : locked
+            ? `<span class="char-badge">قفل</span>`
+            : `<button class="shop-btn" data-select-char="${ch.id}">انتخاب</button>`}
       </div>
     `;
   }).join('');
+
+  grid.querySelectorAll('[data-select-char]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = btn.dataset.selectChar;
+      if (id === save.selectedChar) return;
+      save.selectedChar = id;
+      persistSave();
+      renderCharsGrid();
+      charsOverlay.classList.add('hidden');
+      loadCharacter(true);
+      haptic(18);
+    });
+  });
 }
 
 /* ---------- Dynamic Mood Interpolation ---------- */
