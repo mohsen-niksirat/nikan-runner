@@ -1102,8 +1102,13 @@ const animActions = {};
 let activeAction = null;
 let isRigged = false;
 
-function stripRootDrift(clip) {
-  // Prevent AI-rigged animation clips from drifting Nikan sideways (e.g. leaning/shifting right during Jump!)
+function stripRootDrift(clip, yawOffsetRad = 0) {
+  // Prevent AI-rigged animation clips from drifting Nikan sideways or facing angled (e.g. Regular_Jump baked -36° Hips yaw!)
+  const qOffset = yawOffsetRad !== 0
+    ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad)
+    : null;
+  const qTmp = new THREE.Quaternion();
+
   clip.tracks.forEach((track) => {
     if (track.name.endsWith('.position') && /hips|pelvis|root/i.test(track.name)) {
       const vals = track.values;
@@ -1114,6 +1119,16 @@ function stripRootDrift(clip) {
           vals[i] = baseX;
           vals[i + 2] = baseZ;
         }
+      }
+    } else if (qOffset && track.name.endsWith('.quaternion') && /^hips\./i.test(track.name)) {
+      const vals = track.values;
+      for (let i = 0; i < vals.length; i += 4) {
+        qTmp.set(vals[i], vals[i + 1], vals[i + 2], vals[i + 3]);
+        qTmp.premultiply(qOffset).normalize();
+        vals[i] = qTmp.x;
+        vals[i + 1] = qTmp.y;
+        vals[i + 2] = qTmp.z;
+        vals[i + 3] = qTmp.w;
       }
     }
   });
@@ -1184,10 +1199,11 @@ function loadCharacter() {
 
       // Attach extra 52-joint animation clips (Walk, Jump, Slide, Dance) to the same AnimationMixer!
       const extraClips = [
-        { key: 'walk', url: activeChar.modelWalk, once: false },
-        { key: 'jump', url: activeChar.modelJump, once: true },
-        { key: 'slide', url: activeChar.modelSlide, once: true },
-        { key: 'dance', url: activeChar.modelDance, once: false },
+        { key: 'walk', url: activeChar.modelWalk, once: false, yawOffset: 0 },
+        // Measured exact Hips yaw in Regular_Jump: -36.0° vs Running +2.3° -> counter-rotate +38.3°!
+        { key: 'jump', url: activeChar.modelJump, once: true, yawOffset: (38.3 * Math.PI) / 180 },
+        { key: 'slide', url: activeChar.modelSlide, once: true, yawOffset: 0 },
+        { key: 'dance', url: activeChar.modelDance, once: false, yawOffset: 0 },
       ].filter((c) => !!c.url);
 
       if (extraClips.length > 0 && isRigged) {
@@ -1210,7 +1226,7 @@ function loadCharacter() {
             entry.url,
             (clipGltf) => {
               if (clipGltf.animations && clipGltf.animations.length > 0) {
-                const cleanClip = stripRootDrift(clipGltf.animations[0].clone());
+                const cleanClip = stripRootDrift(clipGltf.animations[0].clone(), entry.yawOffset || 0);
                 const action = mixer.clipAction(cleanClip);
                 action.enabled = false;
                 if (entry.once) {
