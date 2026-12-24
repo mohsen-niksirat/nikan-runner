@@ -1585,7 +1585,9 @@ function clearEntities() {
 }
 
 /* ---------- Game State ---------- */
-let state = 'menu'; // menu | playing | paused | gameover | photo
+let state = 'menu'; // menu | playing | paused | celebrate | gameover | photo
+let celebrateTimer = 0;
+let celebrateConfettiTimer = 0;
 let prevState = 'menu';
 let runMode = 'stage'; // stage | endless
 let currentLevel = LEVELS[Math.min(save.unlockedLevel - 1, LEVELS.length - 1)];
@@ -1975,11 +1977,18 @@ function startRun(mode = runMode) {
 }
 
 function finishStage() {
-  state = 'gameover';
+  state = 'celebrate';
+  celebrateTimer = 3.2; // let Nikan celebrate & dance in full view BEFORE showing the popup!
+  celebrateConfettiTimer = 0.25;
+  hud.classList.add('hidden');
+  touchControls.classList.add('hidden');
+  finishArch.visible = false;
+  clearEntities();
   sfx.win();
+  haptic([25, 45, 25]);
   spawnBurst(new THREE.Vector3(playerX, playerY + 1.8, 0), 0xffd15c, 28, 12);
-  if (isRigged && animActions.dance) playAnim('dance', 1.0, 0.22);
-  else if (isRigged && animActions.walk) playAnim('walk', 0.9, 0.25);
+  if (isRigged && animActions.dance) playAnim('dance', 1.0, 0.18);
+  else if (isRigged && animActions.walk) playAnim('walk', 0.9, 0.22);
 
   const earnedStars = runCoins >= currentLevel.targetCoins ? 3 : runCoins >= Math.floor(currentLevel.targetCoins * 0.5) ? 2 : 1;
   const prevStars = save.starsByLevel[currentLevel.id] || 0;
@@ -2005,8 +2014,7 @@ function finishStage() {
 
   const nextBtn = document.getElementById('btn-next-level');
   nextBtn.classList.toggle('hidden', currentLevel.id >= LEVELS.length);
-  touchControls.classList.add('hidden');
-  gameoverOverlay.classList.remove('hidden');
+  showToast('آفرین نیکان! 🎉');
 }
 
 function triggerHit(impactPos, fatal = false) {
@@ -2514,6 +2522,29 @@ function animate(now) {
     shadowMesh.scale.setScalar(Math.max(0.45, 1 - (playerY - groundY) * 0.14));
     playerRoot.visible = invulnTimer > 0 ? Math.floor(now / 70) % 2 === 0 : true;
     updateHUD();
+  } else if (state === 'celebrate') {
+    // Full front-facing victory dance showcase with confetti!
+    chaserRoot.visible = false;
+    hoverboardGroup.visible = false;
+    playerRoot.visible = true;
+    playerRoot.position.set(playerX, 0, 0);
+    shadowMesh.position.set(playerX, 0.03, 0);
+    shadowMesh.scale.setScalar(1);
+    characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0); // turn to face the camera!
+    characterAnchor.scale.set(1, 1, 1);
+
+    celebrateConfettiTimer -= dt;
+    if (celebrateConfettiTimer <= 0) {
+      const col = [0xffd15c, 0x48e5ff, 0xff7e57, 0x5cff9d][Math.floor(Math.random() * 4)];
+      spawnBurst(new THREE.Vector3(playerX + (Math.random() - 0.5) * 2.2, 2.6, (Math.random() - 0.5) * 1.2), col, 10, 7);
+      celebrateConfettiTimer = 0.55;
+    }
+
+    celebrateTimer -= dt;
+    if (celebrateTimer <= 0) {
+      state = 'gameover';
+      gameoverOverlay.classList.remove('hidden');
+    }
   } else if (state === 'menu') {
     chaserRoot.visible = false;
     playerRoot.visible = true;
@@ -2535,7 +2566,13 @@ function animate(now) {
     let targetLookY = playerY + 1.35;
     let targetFov = 58 + (state === 'playing' ? ((speed - 17) / 25) * 10 : 0);
 
-    if (state === 'menu') {
+    if (state === 'celebrate') {
+      targetCamX = playerX + Math.sin(now * 0.0012) * 1.1;
+      targetCamY = 1.65;
+      targetCamZ = 4.2;
+      targetLookY = 0.95;
+      targetFov = 46;
+    } else if (state === 'menu') {
       targetCamX = Math.sin(now * 0.00042) * 1.15;
       targetCamY = 2.25;
       targetCamZ = 5.4;
