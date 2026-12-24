@@ -2658,8 +2658,9 @@ function animate(now) {
     characterAnchor.rotation.y = isAirborne ? baseRotY : baseRotY - dx * 0.11;
     characterAnchor.rotation.z = (isAirborne ? 0 : -dx * 0.08) + recoilZ;
     if (isSliding && !animActions.slide) {
-      characterAnchor.rotation.x = -0.35 + recoilX;
-      characterAnchor.scale.set(1.04, 0.62, 1.04);
+      // Clean athletic forward duck under overhead gates (no ugly backward tilt or pancake squash!)
+      characterAnchor.rotation.x = 0.58 + recoilX;
+      characterAnchor.scale.set(1.0, 0.82, 1.0);
     } else if (jetpackTimer > 0) {
       // Forward flying rocket pose while on Jetpack!
       characterAnchor.rotation.x = 0.38;
