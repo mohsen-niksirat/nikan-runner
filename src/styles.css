@@ -765,3 +765,96 @@ kbd {
   .dpad { opacity: 0.3; transition: opacity 0.2s ease; }
   .dpad:hover { opacity: 0.95; }
 }
+
+/* Shop, Hoverboards & Missions */
+.shop-bank {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 204, 77, 0.1);
+  border: 1px solid rgba(255, 204, 77, 0.28);
+  color: var(--gold);
+  font-size: 0.86rem;
+}
+.shop-sec {
+  margin-top: 14px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+.shop-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.board-card {
+  padding: 11px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.board-card.equipped {
+  border-color: var(--accent-2);
+  background: rgba(72, 229, 255, 0.1);
+}
+.board-swatch {
+  height: 10px;
+  border-radius: 999px;
+}
+.board-card h4 { font-size: 0.88rem; font-weight: 800; }
+.board-card p { font-size: 0.7rem; color: var(--muted); line-height: 1.35; min-height: 28px; }
+.shop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+}
+.shop-row h4 { font-size: 0.88rem; font-weight: 700; }
+.shop-row p { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+.shop-btn {
+  white-space: nowrap;
+  border: none;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-family: var(--font-fa);
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, #ff9f66, #ff6b4a);
+  color: #101218;
+  cursor: pointer;
+}
+.shop-btn.ghost {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+}
+.shop-btn.done {
+  background: rgba(71, 230, 161, 0.18);
+  color: #6ef0b4;
+  cursor: default;
+}
+.mission-bar {
+  margin-top: 6px;
+  height: 5px;
+  width: 140px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.mission-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-2), var(--gold));
+}

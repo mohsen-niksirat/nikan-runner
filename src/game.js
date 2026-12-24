@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { LEVELS, CHARACTER_ROSTER } from './config.js';
+import { LEVELS, CHARACTER_ROSTER, HOVERBOARDS, UPGRADES, MISSIONS } from './config.js';
 
 /* =========================================================================
    NIKAN RUN v2 — Offline-First iPhone PWA · Rigged Dual-Anim · Realistic PBR
@@ -118,6 +118,12 @@ function loadSave() {
       audioEnabled: parsed.audioEnabled !== false,
       showTouchPad: parsed.showTouchPad !== false,
       flip180: !!parsed.flip180,
+      ownedBoards: Array.isArray(parsed.ownedBoards) && parsed.ownedBoards.length ? parsed.ownedBoards : ['cyber'],
+      equippedBoard: parsed.equippedBoard || 'cyber',
+      boardStock: typeof parsed.boardStock === 'number' ? parsed.boardStock : 2,
+      upgrades: parsed.upgrades || { magnet: 1, sneakers: 1, board: 1 },
+      stats: parsed.stats || { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
+      claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
     };
   } catch {
     return {
@@ -131,8 +137,24 @@ function loadSave() {
       audioEnabled: true,
       showTouchPad: true,
       flip180: false,
+      ownedBoards: ['cyber'],
+      equippedBoard: 'cyber',
+      boardStock: 2,
+      upgrades: { magnet: 1, sneakers: 1, board: 1 },
+      stats: { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
+      claimedMissions: [],
     };
   }
+}
+
+function haptic(pattern = 14) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(pattern);
+  } catch { /* ignore */ }
+}
+
+function getActiveBoard() {
+  return HOVERBOARDS.find((b) => b.id === save.equippedBoard) || HOVERBOARDS[0];
 }
 
 const save = loadSave();
@@ -150,6 +172,8 @@ const loadingStatus = document.getElementById('loading-status');
 const hud = document.getElementById('hud');
 const menuOverlay = document.getElementById('menu-overlay');
 const levelsOverlay = document.getElementById('levels-overlay');
+const shopOverlay = document.getElementById('shop-overlay');
+const missionsOverlay = document.getElementById('missions-overlay');
 const charsOverlay = document.getElementById('chars-overlay');
 const pauseOverlay = document.getElementById('pause-overlay');
 const exitOverlay = document.getElementById('exit-overlay');
@@ -952,14 +976,27 @@ shadowMesh.position.y = 0.03;
 scene.add(shadowMesh);
 
 const hoverboardGroup = new THREE.Group();
-const deck = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 2.05), mats.steel);
+const deckMat = new THREE.MeshStandardMaterial({ color: 0x202738, roughness: 0.28, metalness: 0.72 });
+const deckGlowMat = new THREE.MeshBasicMaterial({ color: 0x48e5ff });
+const deck = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 2.12), deckMat);
 deck.position.y = 0.14;
 hoverboardGroup.add(deck);
-const deckGlow = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.04, 2.12), mats.neonB);
+const deckGlow = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.045, 2.18), deckGlowMat);
 deckGlow.position.y = 0.1;
 hoverboardGroup.add(deckGlow);
+const deckNose = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.09, 0.36), deckGlowMat);
+deckNose.position.set(0, 0.18, -1.1);
+deckNose.rotation.x = 0.22;
+hoverboardGroup.add(deckNose);
 hoverboardGroup.visible = false;
 playerRoot.add(hoverboardGroup);
+
+function applyEquippedBoardStyle() {
+  const b = getActiveBoard();
+  deckMat.color.setHex(b.deckColor);
+  deckGlowMat.color.setHex(b.glowColor);
+}
+applyEquippedBoardStyle();
 
 /* ---------- Villain Chaser (sword f — 113-joint Rigged Model) ---------- */
 const chaserRoot = new THREE.Group();
@@ -1452,11 +1489,23 @@ function spawnPowerup(lane, z) {
     { id: 'magnet', color: 0xff5e7e, label: 'آهنربا' },
     { id: 'sneakers', color: 0x73ffd8, label: 'پرش بلند' },
     { id: 'board', color: 0x48e5ff, label: 'هاوربورد' },
+    { id: 'jetpack', color: 0xffb347, label: 'جت‌پک 🚀' },
+    { id: 'mystery', color: 0xc28cff, label: 'جعبه شانس 🎁' },
   ];
   const pick = types[Math.floor(Math.random() * types.length)];
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: pick.color, emissive: pick.color, emissiveIntensity: 0.78, roughness: 0.18, metalness: 0.7 })));
-  g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 8, 22), new THREE.MeshBasicMaterial({ color: pick.color })));
+  if (pick.id === 'mystery') {
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.76, 0.76),
+      new THREE.MeshStandardMaterial({ color: 0x9b5cff, emissive: 0x7d3cff, emissiveIntensity: 0.72, roughness: 0.22, metalness: 0.6 })
+    );
+    g.add(box);
+    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 0.8), mats.gold);
+    g.add(ribbon);
+  } else {
+    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: pick.color, emissive: pick.color, emissiveIntensity: 0.78, roughness: 0.18, metalness: 0.7 })));
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 8, 22), new THREE.MeshBasicMaterial({ color: pick.color })));
+  }
   g.position.set(LANES[lane], 1.25, z);
   g.userData = { ...pick, baseY: 1.25 };
   scene.add(g);
@@ -1562,10 +1611,12 @@ let beatTimer = 0;
 let beatStep = 0;
 let footSplashTimer = 0;
 
-let boardsOwned = 2;
+let boardsOwned = save.boardStock;
 let activeBoardTimer = 0;
 let magnetTimer = 0;
 let sneakerTimer = 0;
+let jetpackTimer = 0;
+let jetpackCoinTimer = 0;
 let jumpBuffer = 0;
 
 /* ---------- Sync Menu & Campaign UI ---------- */
@@ -1602,6 +1653,128 @@ function renderLevelsGrid() {
       levelsOverlay.classList.add('hidden');
       syncMenuStats();
       startRun('stage');
+    });
+  });
+}
+
+function renderShop() {
+  document.getElementById('shop-coins').textContent = save.totalCoins.toLocaleString('en-US');
+  const bGrid = document.getElementById('boards-grid');
+  bGrid.innerHTML = HOVERBOARDS.map((b) => {
+    const owned = save.ownedBoards.includes(b.id);
+    const equipped = save.equippedBoard === b.id;
+    const btnHtml = equipped
+      ? `<button class="shop-btn done" disabled>انتخاب شده ✓</button>`
+      : owned
+        ? `<button class="shop-btn ghost" data-equip-board="${b.id}">استفاده</button>`
+        : `<button class="shop-btn" data-buy-board="${b.id}">خرید (🐻 ${b.price})</button>`;
+    return `
+      <div class="board-card ${equipped ? 'equipped' : ''}">
+        <div class="board-swatch" style="background:${b.hex};box-shadow:0 0 12px ${b.hex}"></div>
+        <h4>${b.name}</h4>
+        <p>${b.ability}</p>
+        ${btnHtml}
+      </div>
+    `;
+  }).join('');
+
+  bGrid.querySelectorAll('[data-equip-board]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      save.equippedBoard = btn.dataset.equipBoard;
+      applyEquippedBoardStyle();
+      persistSave();
+      renderShop();
+      showToast(`بورد «${getActiveBoard().name}» انتخاب شد`);
+    });
+  });
+  bGrid.querySelectorAll('[data-buy-board]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const b = HOVERBOARDS.find((x) => x.id === btn.dataset.buyBoard);
+      if (!b || save.totalCoins < b.price) return showToast('سکه کافی نداری!');
+      save.totalCoins -= b.price;
+      save.ownedBoards.push(b.id);
+      save.equippedBoard = b.id;
+      applyEquippedBoardStyle();
+      persistSave();
+      syncMenuStats();
+      renderShop();
+      sfx.powerup();
+      haptic([20, 40, 20]);
+      showToast(`${b.name} خریداری و فعال شد!`);
+    });
+  });
+
+  const uGrid = document.getElementById('upgrades-grid');
+  uGrid.innerHTML = UPGRADES.map((u) => {
+    const lv = save.upgrades[u.id] || 1;
+    const isMax = lv >= u.maxLevel;
+    const price = u.basePrice + (lv - 1) * u.stepPrice;
+    return `
+      <div class="shop-row">
+        <div>
+          <h4>${u.name} <span class="mono" style="color:var(--accent-2);font-size:0.75rem">Lv ${lv}/${u.maxLevel}</span></h4>
+          <p>${u.desc}</p>
+        </div>
+        ${isMax
+          ? `<button class="shop-btn done" disabled>حداکثر ✓</button>`
+          : `<button class="shop-btn" data-up="${u.id}">ارتقا (${price})</button>`}
+      </div>
+    `;
+  }).join('');
+
+  uGrid.querySelectorAll('[data-up]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const u = UPGRADES.find((x) => x.id === btn.dataset.up);
+      const lv = save.upgrades[u.id] || 1;
+      const price = u.basePrice + (lv - 1) * u.stepPrice;
+      if (!u || lv >= u.maxLevel || save.totalCoins < price) return showToast('سکه کافی نداری!');
+      save.totalCoins -= price;
+      save.upgrades[u.id] = lv + 1;
+      persistSave();
+      syncMenuStats();
+      renderShop();
+      sfx.powerup();
+      haptic(20);
+      showToast(`${u.name} ارتقا یافت!`);
+    });
+  });
+}
+
+function renderMissions() {
+  const list = document.getElementById('missions-list');
+  list.innerHTML = MISSIONS.map((m) => {
+    const cur = Math.min(m.target, Math.floor(save.stats[m.statKey] || 0));
+    const claimed = save.claimedMissions.includes(m.id);
+    const done = cur >= m.target;
+    const pct = Math.min(100, (cur / m.target) * 100);
+    return `
+      <div class="shop-row">
+        <div>
+          <h4>${m.title}</h4>
+          <p><span class="mono">${cur}/${m.target}</span> · جایزه: 🐻 ${m.reward}</p>
+          <div class="mission-bar"><div class="mission-fill" style="width:${pct}%"></div></div>
+        </div>
+        ${claimed
+          ? `<button class="shop-btn done" disabled>دریافت شد ✓</button>`
+          : done
+            ? `<button class="shop-btn" data-claim="${m.id}">دریافت جایزه</button>`
+            : `<button class="shop-btn ghost" disabled>در حال انجام</button>`}
+      </div>
+    `;
+  }).join('');
+
+  list.querySelectorAll('[data-claim]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const m = MISSIONS.find((x) => x.id === btn.dataset.claim);
+      if (!m || save.claimedMissions.includes(m.id)) return;
+      save.claimedMissions.push(m.id);
+      save.totalCoins += m.reward;
+      persistSave();
+      syncMenuStats();
+      renderMissions();
+      sfx.win();
+      haptic([20, 30, 30]);
+      showToast(`+${m.reward} خرس طلایی دریافت شد!`);
     });
   });
 }
@@ -1696,6 +1869,7 @@ function moveLane(dir) {
 
 function doJump() {
   if (state !== 'playing') return;
+  if (activeBoardTimer > 0 || jetpackTimer > 0) return; // NO jump while riding Hoverboard or Jetpack!
   if (playerY <= groundY + 0.08) {
     isSliding = false;
     slideTimer = 0;
@@ -1709,6 +1883,7 @@ function doJump() {
 
 function doSlide() {
   if (state !== 'playing') return;
+  if (activeBoardTimer > 0 || jetpackTimer > 0) return; // NO slide while riding Hoverboard or Jetpack!
   if (isSliding) return; // avoid stacking/extending slide!
   if (playerY > groundY + 0.25) playerVelY = Math.min(playerVelY, -32);
   isSliding = true;
@@ -1724,12 +1899,23 @@ function activateBoard() {
     return;
   }
   boardsOwned -= 1;
-  activeBoardTimer = 10;
+  save.boardStock = boardsOwned;
+  save.stats.boardsUsed = (save.stats.boardsUsed || 0) + 1;
+  persistSave();
+
+  const b = getActiveBoard();
+  applyEquippedBoardStyle();
+  const dur = 8 + ((save.upgrades.board || 1) - 1) * 2.2;
+  activeBoardTimer = dur;
+  isSliding = false;
+  slideTimer = 0;
   hoverboardGroup.visible = true;
   boardCountEl.textContent = boardsOwned;
   sfx.powerup();
-  spawnBurst(new THREE.Vector3(playerX, playerY + 0.4, 0), 0x48e5ff, 14, 8);
-  showToast('هاوربورد فعال شد! 🛹');
+  haptic([18, 30, 18]);
+  spawnBurst(new THREE.Vector3(playerX, playerY + 0.4, 0), b.glowColor, 16, 8);
+  if (isRigged && animActions.walk) playAnim('walk', 0.85, 0.14);
+  showToast(`${b.name} فعال شد! 🛹`);
 }
 
 function startRun(mode = runMode) {
@@ -1754,7 +1940,9 @@ function startRun(mode = runMode) {
   activeBoardTimer = 0;
   magnetTimer = 0;
   sneakerTimer = 0;
-  boardsOwned = 2;
+  jetpackTimer = 0;
+  boardsOwned = save.boardStock;
+  applyEquippedBoardStyle();
   hoverboardGroup.visible = false;
   boardCountEl.textContent = boardsOwned;
   finishArch.visible = false;
@@ -1968,6 +2156,7 @@ function updateHUD() {
   }
   const chips = [];
   if (chaserAlertTimer > 0) chips.push(`<span class="pu-chip" style="border-color:#ff4f6d;color:#ff8ea3">⚔️ تعقیب ${Math.ceil(chaserAlertTimer)}s</span>`);
+  if (jetpackTimer > 0) chips.push(`<span class="pu-chip" style="border-color:#ffb347;color:#ffd08a">🚀 ${Math.ceil(jetpackTimer)}s</span>`);
   if (activeBoardTimer > 0) chips.push(`<span class="pu-chip">🛹 ${Math.ceil(activeBoardTimer)}s</span>`);
   if (magnetTimer > 0) chips.push(`<span class="pu-chip">🧲 ${Math.ceil(magnetTimer)}s</span>`);
   if (sneakerTimer > 0) chips.push(`<span class="pu-chip">👟 ${Math.ceil(sneakerTimer)}s</span>`);
@@ -2042,15 +2231,20 @@ function animate(now) {
   }
 
   if (state === 'playing') {
+    const activeBoard = activeBoardTimer > 0 ? getActiveBoard() : null;
     const normalSpd = getProgressionSpeed(distance);
+    const boardBoost = activeBoard && activeBoard.id === 'volt' ? 1.18 : 1.0;
+    const jetBoost = jetpackTimer > 0 ? 1.25 : 1.0;
     if (slowdownTimer > 0) {
       slowdownTimer -= dt;
       speed = Math.max(12.5, normalSpd * 0.62);
     } else {
-      speed += (normalSpd - speed) * (1 - Math.exp(-dt * 3.5));
+      speed += (normalSpd * boardBoost * jetBoost - speed) * (1 - Math.exp(-dt * 3.5));
     }
     distance += speed * dt;
-    score += speed * dt * 1.6 * multiplier;
+    save.stats.totalDistance = (save.stats.totalDistance || 0) + speed * dt;
+    const boardScoreMult = activeBoard && activeBoard.id === 'blaze' ? 2 : 1;
+    score += speed * dt * 1.6 * multiplier * boardScoreMult;
 
     // Gentle rhythmic synthwave pulse synced loosely to speed
     beatTimer -= dt;
@@ -2106,11 +2300,21 @@ function animate(now) {
       activeBoardTimer -= dt;
       if (activeBoardTimer <= 0) {
         hoverboardGroup.visible = false;
+        if (isRigged && animActions.run) playAnim('run', 1.0, 0.16);
         showToast('زمان هاوربورد تموم شد');
       }
     }
     if (magnetTimer > 0) magnetTimer -= dt;
     if (sneakerTimer > 0) sneakerTimer -= dt;
+    if (jetpackTimer > 0) {
+      jetpackTimer -= dt;
+      jetpackCoinTimer -= dt;
+      if (jetpackCoinTimer <= 0) {
+        spawnCoin(Math.floor(Math.random() * 3), -44, 5.9);
+        jetpackCoinTimer = 0.22;
+      }
+      if (jetpackTimer <= 0) showToast('جت‌پک تموم شد!');
+    }
 
     const targetX = LANES[laneIdx];
     const dx = targetX - playerX;
@@ -2146,29 +2350,55 @@ function animate(now) {
       if (o.position.z > 16) { scene.remove(o); obstacles.splice(i, 1); }
     }
 
-    playerVelY += GRAVITY * dt;
-    playerY += playerVelY * dt;
-    if (playerY <= groundY) {
-      const landed = playerVelY < -6 && !isSliding;
-      if (landed) {
-        spawnBurst(new THREE.Vector3(playerX, groundY + 0.08, 0.1), 0xc4efff, 8, 5.2);
-      }
-      playerY = groundY;
+    const boardHoverY = activeBoardTimer > 0 ? (getActiveBoard().id === 'sky' ? 1.15 : 0.22) : 0;
+    const effectiveGround = jetpackTimer > 0 ? 5.2 : Math.max(groundY, boardHoverY);
+    if (jetpackTimer > 0) {
+      playerY += (5.2 - playerY) * (1 - Math.exp(-dt * 6));
       playerVelY = 0;
-      if (landed && isRigged) playAnim('run', 1.0, 0.12);
-      if (jumpBuffer > 0) { jumpBuffer = 0; doJump(); }
-    } else if (jumpBuffer > 0) {
-      jumpBuffer -= dt;
+    } else if (activeBoardTimer > 0 && playerY <= effectiveGround + 0.3) {
+      playerY += (effectiveGround - playerY) * (1 - Math.exp(-dt * 12));
+      playerVelY = 0;
+    } else {
+      playerVelY += GRAVITY * dt;
+      playerY += playerVelY * dt;
+      if (playerY <= effectiveGround) {
+        const landed = playerVelY < -6 && !isSliding;
+        if (landed) {
+          spawnBurst(new THREE.Vector3(playerX, effectiveGround + 0.08, 0.1), 0xc4efff, 8, 5.2);
+        }
+        playerY = effectiveGround;
+        playerVelY = 0;
+        if (landed && isRigged && activeBoardTimer <= 0) playAnim('run', 1.0, 0.12);
+        if (jumpBuffer > 0) { jumpBuffer = 0; doJump(); }
+      } else if (jumpBuffer > 0) {
+        jumpBuffer -= dt;
+      }
     }
 
     const playerH = isSliding ? 0.78 : 1.6;
-    for (const o of obstacles) {
-      const d = o.userData;
-      if (d.type === 'ramp') continue;
-      if (Math.abs(playerX - o.position.x) >= d.halfW + 0.14 || Math.abs(o.position.z) >= d.halfD + 0.22) continue;
-      if (d.type === 'low' && playerY < d.height - 0.18) triggerHit(o.position.clone().setY(0.8), false);
-      else if (d.type === 'high' && playerY + playerH > d.minY + 0.08 && playerY < d.maxY) triggerHit(o.position.clone().setY(1.6), false);
-      else if (d.type === 'tram' && playerY < d.height - 0.55) triggerHit(new THREE.Vector3(playerX, playerY + 0.8, 0), false);
+    if (jetpackTimer <= 0) {
+      const boardObj = activeBoardTimer > 0 ? getActiveBoard() : null;
+      for (const o of obstacles) {
+        const d = o.userData;
+        if (d.type === 'ramp') continue;
+        if (Math.abs(playerX - o.position.x) >= d.halfW + 0.14 || Math.abs(o.position.z) >= d.halfD + 0.22) continue;
+        if (d.type === 'low') {
+          if (playerY < d.height - 0.18) {
+            // Volt board shatters low barriers without stopping!
+            if (boardObj && boardObj.id === 'volt') {
+              spawnBurst(o.position.clone().setY(0.8), 0x5cff9d, 16, 10);
+              o.position.z = 25;
+              haptic(20);
+              continue;
+            }
+            triggerHit(o.position.clone().setY(0.8), false);
+          }
+        } else if (d.type === 'high' && playerY + playerH > d.minY + 0.08 && playerY < d.maxY) {
+          triggerHit(o.position.clone().setY(1.6), false);
+        } else if (d.type === 'tram' && playerY < d.height - 0.55) {
+          triggerHit(new THREE.Vector3(playerX, playerY + 0.8, 0), false);
+        }
+      }
     }
 
     for (let i = coins.length - 1; i >= 0; i--) {
@@ -2176,7 +2406,8 @@ function animate(now) {
       c.position.z += speed * dt;
       c.rotation.y += 3.2 * dt;
       c.position.y = c.userData.baseY + Math.sin(now * 0.004 + c.userData.phase) * 0.12;
-      if (magnetTimer > 0 && c.position.z > -11 && c.position.z < 3) {
+      const pullActive = magnetTimer > 0 || (activeBoardTimer > 0 && getActiveBoard().id === 'cyber');
+      if (pullActive && c.position.z > -11 && c.position.z < 3) {
         c.position.x += (playerX - c.position.x) * (1 - Math.exp(-dt * 14));
         c.position.y += (playerY + 0.9 - c.position.y) * (1 - Math.exp(-dt * 14));
       }
@@ -2186,10 +2417,12 @@ function animate(now) {
       const hitY = Math.abs(c.position.y - (playerY + 0.88)) < 0.92;
       if (hitX && hitZ && hitY) {
         runCoins += 1;
+        save.stats.totalCollected = (save.stats.totalCollected || 0) + 1;
         comboTimer = 2.6;
         multiplier = Math.min(8, 1 + Math.floor(runCoins / 15));
         score += 25 * multiplier;
         sfx.coin(multiplier);
+        haptic(8);
         spawnBurst(c.position, 0xffd15c, 7, 5);
         scene.remove(c);
         coins.splice(i, 1);
@@ -2206,12 +2439,39 @@ function animate(now) {
       const hitPZ = Math.abs(p.position.z) < 0.95;
       const hitPY = Math.abs(p.position.y - (playerY + 0.9)) < 1.05;
       if (hitPX && hitPZ && hitPY) {
-        if (p.userData.id === 'magnet') magnetTimer = 8;
-        if (p.userData.id === 'sneakers') sneakerTimer = 8;
-        if (p.userData.id === 'board') { boardsOwned += 1; boardCountEl.textContent = boardsOwned; }
+        const id = p.userData.id;
+        const magDur = 6 + ((save.upgrades.magnet || 1) - 1) * 2.0;
+        const snkDur = 6 + ((save.upgrades.sneakers || 1) - 1) * 2.0;
+        if (id === 'magnet') magnetTimer = magDur;
+        else if (id === 'sneakers') sneakerTimer = snkDur;
+        else if (id === 'jetpack') jetpackTimer = 6.0;
+        else if (id === 'board') {
+          boardsOwned += 1;
+          save.boardStock = boardsOwned;
+          boardCountEl.textContent = boardsOwned;
+          persistSave();
+        } else if (id === 'mystery') {
+          save.stats.boxesOpened = (save.stats.boxesOpened || 0) + 1;
+          const r = Math.random();
+          if (r < 0.4) {
+            runCoins += 25;
+            save.totalCoins += 25;
+            showToast('جعبه شانس: +۲۵ خرس طلایی! 🎁');
+          } else if (r < 0.72) {
+            boardsOwned += 2;
+            save.boardStock = boardsOwned;
+            boardCountEl.textContent = boardsOwned;
+            showToast('جعبه شانس: +۲ هاوربورد! 🛹');
+          } else {
+            jetpackTimer = 5.5;
+            showToast('جعبه شانس: جت‌پک پرواز! 🚀');
+          }
+          persistSave();
+        }
         sfx.powerup();
+        haptic([14, 24, 14]);
         spawnBurst(p.position, p.userData.color, 14, 7);
-        showToast(`${p.userData.label} گرفتی!`);
+        if (id !== 'mystery') showToast(`${p.userData.label} گرفتی!`);
         scene.remove(p);
         powerups.splice(i, 1);
         continue;
@@ -2347,6 +2607,31 @@ document.getElementById('btn-open-levels').addEventListener('click', () => {
 });
 document.getElementById('btn-close-levels').addEventListener('click', () => levelsOverlay.classList.add('hidden'));
 
+document.getElementById('btn-open-shop').addEventListener('click', () => {
+  renderShop();
+  shopOverlay.classList.remove('hidden');
+});
+document.getElementById('btn-close-shop').addEventListener('click', () => shopOverlay.classList.add('hidden'));
+document.getElementById('btn-buy-board-charge').addEventListener('click', () => {
+  if (save.totalCoins < 60) return showToast('سکه کافی نداری!');
+  save.totalCoins -= 60;
+  save.boardStock += 1;
+  boardsOwned = save.boardStock;
+  boardCountEl.textContent = boardsOwned;
+  persistSave();
+  syncMenuStats();
+  renderShop();
+  sfx.coin(5);
+  haptic(14);
+  showToast('+۱ شارژ هاوربورد خریداری شد!');
+});
+
+document.getElementById('btn-open-missions').addEventListener('click', () => {
+  renderMissions();
+  missionsOverlay.classList.remove('hidden');
+});
+document.getElementById('btn-close-missions').addEventListener('click', () => missionsOverlay.classList.add('hidden'));
+
 document.getElementById('btn-open-chars').addEventListener('click', () => {
   renderCharsGrid();
   charsOverlay.classList.remove('hidden');
@@ -2468,6 +2753,14 @@ window.addEventListener('popstate', () => {
   }
   if (!levelsOverlay.classList.contains('hidden')) {
     levelsOverlay.classList.add('hidden');
+    return pushGuardState();
+  }
+  if (!shopOverlay.classList.contains('hidden')) {
+    shopOverlay.classList.add('hidden');
+    return pushGuardState();
+  }
+  if (!missionsOverlay.classList.contains('hidden')) {
+    missionsOverlay.classList.add('hidden');
     return pushGuardState();
   }
   if (!charsOverlay.classList.contains('hidden')) {

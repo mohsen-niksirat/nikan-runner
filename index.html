@@ -109,9 +109,11 @@
     <div class="menu-bottom">
       <div class="menu-quick-tabs">
         <button id="btn-open-levels" class="tab-chip">🗺️ مراحل</button>
-        <button id="btn-open-chars" class="tab-chip">👦 کاراکترها</button>
+        <button id="btn-open-shop" class="tab-chip">🛒 فروشگاه</button>
+        <button id="btn-open-missions" class="tab-chip">🎯 ماموریت</button>
+        <button id="btn-open-chars" class="tab-chip">👦 کاراکتر</button>
         <button id="btn-endless" class="tab-chip">∞ بی‌پایان</button>
-        <button id="btn-menu-photo" class="tab-chip">📷 عکاسی</button>
+        <button id="btn-menu-photo" class="tab-chip">📷</button>
       </div>
       <div class="menu-actions">
         <button id="btn-play" class="btn-primary big">
@@ -140,6 +142,39 @@
         <button id="btn-close-levels" class="icon-btn small" aria-label="بستن">✕</button>
       </div>
       <div id="levels-grid" class="levels-grid"></div>
+    </div>
+  </section>
+
+  <!-- Shop & Hoverboards Modal -->
+  <section id="shop-overlay" class="overlay center-overlay hidden">
+    <div class="modal-card wide">
+      <div class="drawer-head">
+        <div>
+          <div class="modal-kicker">SHOP & BOARDS</div>
+          <h2>فروشگاه و هاوربوردها</h2>
+        </div>
+        <button id="btn-close-shop" class="icon-btn small" aria-label="بستن">✕</button>
+      </div>
+      <div class="shop-bank">موجودی: <strong>🐻 <span id="shop-coins" class="mono">0</span></strong></div>
+      <h3 class="shop-sec">هاوربوردها (روی بورد پرش و اسلاید غیرفعال است)</h3>
+      <div id="boards-grid" class="shop-grid"></div>
+      <h3 class="shop-sec">ارتقای قدرت‌ها</h3>
+      <div id="upgrades-grid" class="shop-list"></div>
+      <button id="btn-buy-board-charge" class="btn-primary full" style="margin-top:12px">خرید ۱ شارژ هاوربورد (🐻 60)</button>
+    </div>
+  </section>
+
+  <!-- Missions Modal -->
+  <section id="missions-overlay" class="overlay center-overlay hidden">
+    <div class="modal-card wide">
+      <div class="drawer-head">
+        <div>
+          <div class="modal-kicker">MISSIONS</div>
+          <h2>ماموریت‌ها</h2>
+        </div>
+        <button id="btn-close-missions" class="icon-btn small" aria-label="بستن">✕</button>
+      </div>
+      <div id="missions-list" class="shop-list"></div>
     </div>
   </section>
 

@@ -1,6 +1,5 @@
 /* =========================================================================
-   NIKAN RUN — Campaign Levels & Character Roster Configuration
-   Add future aged-up Nikan models or new city chapters right here!
+   NIKAN RUN — Campaign Levels, Characters, Hoverboards, Upgrades & Missions
    ========================================================================= */
 
 export const CHARACTER_ROSTER = [
@@ -46,6 +45,58 @@ export const CHARACTER_ROSTER = [
     flip180: false,
     badge: 'آینده',
   },
+];
+
+export const HOVERBOARDS = [
+  {
+    id: 'cyber',
+    name: 'بورد سایبر',
+    ability: 'سپر ضدبرخورد + جذب سکه‌های نزدیک',
+    price: 0,
+    deckColor: 0x202738,
+    glowColor: 0x48e5ff,
+    hex: '#48e5ff',
+  },
+  {
+    id: 'blaze',
+    name: 'بورد آتشین',
+    ability: 'ضریب امتیاز ۲× هنگام سواری',
+    price: 250,
+    deckColor: 0x2d1a16,
+    glowColor: 0xff6b35,
+    hex: '#ff6b35',
+  },
+  {
+    id: 'sky',
+    name: 'بورد آسمان',
+    ability: 'پرواز کم‌ارتفاع از روی موانع کوتاه',
+    price: 450,
+    deckColor: 0x221b3b,
+    glowColor: 0xb983ff,
+    hex: '#b983ff',
+  },
+  {
+    id: 'volt',
+    name: 'بورد رعد',
+    ability: 'سرعت بیشتر + خرد کردن موانع کوتاه',
+    price: 700,
+    deckColor: 0x162922,
+    glowColor: 0x5cff9d,
+    hex: '#5cff9d',
+  },
+];
+
+export const UPGRADES = [
+  { id: 'magnet', name: 'آهنربا', desc: 'مدت جذب خودکار سکه‌ها', basePrice: 80, stepPrice: 65, maxLevel: 5 },
+  { id: 'sneakers', name: 'کفش پرش بلند', desc: 'مدت پرش‌های بلندتر', basePrice: 80, stepPrice: 65, maxLevel: 5 },
+  { id: 'board', name: 'هاوربورد', desc: 'مدت سواری روی هاوربورد', basePrice: 90, stepPrice: 70, maxLevel: 5 },
+];
+
+export const MISSIONS = [
+  { id: 'coins_60', title: '۶۰ خرس طلایی جمع کن', target: 60, statKey: 'totalCollected', reward: 120 },
+  { id: 'boards_3', title: '۳ بار سوار هاوربورد شو', target: 3, statKey: 'boardsUsed', reward: 90 },
+  { id: 'dist_1000', title: '۱۰۰۰ متر مجموعاً بدو', target: 1000, statKey: 'totalDistance', reward: 150 },
+  { id: 'boxes_3', title: '۳ جعبه شانس باز کن', target: 3, statKey: 'boxesOpened', reward: 110 },
 ];
 
 export const LEVELS = [
