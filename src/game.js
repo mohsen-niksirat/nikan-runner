@@ -1122,11 +1122,12 @@ function loadCharacter() {
         rigStatusEl.textContent = 'مدل ریگ‌شده متصل شد (دویدن ✓)';
       }
 
-      // Attach extra 52-joint animation clips (Walk, Jump, Slide) to the same AnimationMixer!
+      // Attach extra 52-joint animation clips (Walk, Jump, Slide, Dance) to the same AnimationMixer!
       const extraClips = [
         { key: 'walk', url: activeChar.modelWalk, once: false },
         { key: 'jump', url: activeChar.modelJump, once: true },
         { key: 'slide', url: activeChar.modelSlide, once: true },
+        { key: 'dance', url: activeChar.modelDance, once: false },
       ].filter((c) => !!c.url);
 
       if (extraClips.length > 0 && isRigged) {
@@ -1762,7 +1763,8 @@ function finishStage() {
   state = 'gameover';
   sfx.win();
   spawnBurst(new THREE.Vector3(playerX, playerY + 1.8, 0), 0xffd15c, 28, 12);
-  if (isRigged && animActions.walk) playAnim('walk', 0.9, 0.25);
+  if (isRigged && animActions.dance) playAnim('dance', 1.0, 0.22);
+  else if (isRigged && animActions.walk) playAnim('walk', 0.9, 0.25);
 
   const earnedStars = runCoins >= currentLevel.targetCoins ? 3 : runCoins >= Math.floor(currentLevel.targetCoins * 0.5) ? 2 : 1;
   const prevStars = save.starsByLevel[currentLevel.id] || 0;

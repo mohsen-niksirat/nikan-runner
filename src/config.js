@@ -15,6 +15,7 @@ export const CHARACTER_ROSTER = [
     modelWalk: './assets/nikan_walk.glb',
     modelJump: './assets/nikan_jump.glb',
     modelSlide: './assets/nikan_slide.glb',
+    modelDance: './assets/nikan_dance.glb',
     targetHeight: 1.72,
     flip180: false,
     badge: 'فعال',
