@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#19223d"/>
+      <stop offset="55%" stop-color="#2b2142"/>
+      <stop offset="100%" stop-color="#101322"/>
+    </linearGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff8e5c"/>
+      <stop offset="100%" stop-color="#48e5ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <circle cx="256" cy="212" r="108" fill="#ff8e5c" opacity="0.22"/>
+  <path d="M168 420 L236 220 L276 220 L344 420 Z" fill="#0d111e" stroke="url(#road)" stroke-width="8"/>
+  <line x1="256" y1="248" x2="256" y2="404" stroke="#ffffff" stroke-width="10" stroke-dasharray="24 20" stroke-linecap="round"/>
+  <text x="256" y="182" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="112" fill="#f5f7ff">N</text>
+  <circle cx="332" cy="116" r="18" fill="#ffcc4d"/>
+</svg>

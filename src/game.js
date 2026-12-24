@@ -1,0 +1,2106 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { LEVELS, CHARACTER_ROSTER } from './config.js';
+
+/* =========================================================================
+   NIKAN RUN v2 — Offline-First iPhone PWA · Rigged Dual-Anim · Realistic PBR
+   ========================================================================= */
+
+const LANES = [-2.65, 0, 2.65];
+const LANE_WIDTH = 2.65;
+const ROAD_WIDTH = 10.6;
+const CHUNK_LEN = 30;
+const CHUNK_COUNT = 9;
+const GRAVITY = -46;
+const JUMP_VEL = 16.5;
+const SUPER_JUMP_VEL = 22.8;
+const SAVE_KEY = 'nikan_run_save_v2';
+
+const MOODS = {
+  dusk: {
+    id: 'dusk',
+    name: 'غروب شوتو',
+    skyTop: 0x161c38,
+    skyMid: 0x4b3358,
+    skyHorizon: 0xff9368,
+    fogColor: 0x45314d,
+    fogDensity: 0.0095,
+    sunColor: 0xffc694,
+    sunIntensity: 2.6,
+    hemiSky: 0xaab8ff,
+    hemiGround: 0x33222e,
+    hemiIntensity: 1.15,
+    rimColor: 0x48e5ff,
+    rimIntensity: 1.4,
+    roadTint: 0xffffff,
+    roadRoughness: 0.72,
+    roadMetalness: 0.18,
+    neonA: 0xff825c,
+    neonB: 0x48e5ff,
+    facadeEmissive: 0xffb380,
+    facadeIntensity: 0.58,
+    treeColor: 0xffb7ce,
+    rainOpacity: 0.14,
+    petalOpacity: 0.85,
+  },
+  night: {
+    id: 'night',
+    name: 'شب بارانی',
+    skyTop: 0x050914,
+    skyMid: 0x0f1c36,
+    skyHorizon: 0x264370,
+    fogColor: 0x0e1930,
+    fogDensity: 0.0112,
+    sunColor: 0x9cdfff,
+    sunIntensity: 1.7,
+    hemiSky: 0x4c73ad,
+    hemiGround: 0x111524,
+    hemiIntensity: 0.92,
+    rimColor: 0xff52a8,
+    rimIntensity: 1.9,
+    roadTint: 0xc8d8f0,
+    roadRoughness: 0.52,
+    roadMetalness: 0.34,
+    neonA: 0x48e5ff,
+    neonB: 0xff52a8,
+    facadeEmissive: 0x7fdcff,
+    facadeIntensity: 0.82,
+    treeColor: 0x8cc9ff,
+    rainOpacity: 0.6,
+    petalOpacity: 0.18,
+  },
+  mist: {
+    id: 'mist',
+    name: 'سحر مه‌آلود',
+    skyTop: 0x2c3c55,
+    skyMid: 0x677f9c,
+    skyHorizon: 0xe8d5d3,
+    fogColor: 0x7d8fa6,
+    fogDensity: 0.01,
+    sunColor: 0xffebd9,
+    sunIntensity: 2.15,
+    hemiSky: 0xe4eefc,
+    hemiGround: 0x3b4454,
+    hemiIntensity: 1.32,
+    rimColor: 0x80ffd9,
+    rimIntensity: 1.05,
+    roadTint: 0xdbe2ee,
+    roadRoughness: 0.78,
+    roadMetalness: 0.12,
+    neonA: 0x80ffd9,
+    neonB: 0xffb3c6,
+    facadeEmissive: 0xffe4cf,
+    facadeIntensity: 0.36,
+    treeColor: 0xffd0df,
+    rainOpacity: 0.06,
+    petalOpacity: 0.9,
+  },
+};
+const MOOD_ORDER = ['dusk', 'night', 'mist'];
+
+/* ---------- Persistent Local Storage Save ---------- */
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) throw new Error('empty');
+    const parsed = JSON.parse(raw);
+    return {
+      bestScore: parsed.bestScore || 0,
+      totalCoins: parsed.totalCoins || 0,
+      unlockedLevel: Math.max(1, Math.min(LEVELS.length, parsed.unlockedLevel || 1)),
+      starsByLevel: parsed.starsByLevel || {},
+      selectedChar: parsed.selectedChar || CHARACTER_ROSTER[0].id,
+      moodMode: parsed.moodMode || 'auto',
+      cameraMode: parsed.cameraMode || 'cinematic',
+      audioEnabled: parsed.audioEnabled !== false,
+      showTouchPad: parsed.showTouchPad !== false,
+      flip180: !!parsed.flip180,
+    };
+  } catch {
+    return {
+      bestScore: 0,
+      totalCoins: 0,
+      unlockedLevel: 1,
+      starsByLevel: {},
+      selectedChar: CHARACTER_ROSTER[0].id,
+      moodMode: 'auto',
+      cameraMode: 'cinematic',
+      audioEnabled: true,
+      showTouchPad: true,
+      flip180: false,
+    };
+  }
+}
+
+const save = loadSave();
+function persistSave() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+  } catch { /* ignore quota */ }
+}
+
+/* ---------- DOM ---------- */
+const canvas = document.getElementById('game-canvas');
+const loadingScreen = document.getElementById('loading-screen');
+const loadingBar = document.getElementById('loading-bar');
+const loadingStatus = document.getElementById('loading-status');
+const hud = document.getElementById('hud');
+const menuOverlay = document.getElementById('menu-overlay');
+const levelsOverlay = document.getElementById('levels-overlay');
+const charsOverlay = document.getElementById('chars-overlay');
+const pauseOverlay = document.getElementById('pause-overlay');
+const gameoverOverlay = document.getElementById('gameover-overlay');
+const settingsDrawer = document.getElementById('settings-drawer');
+const photoBar = document.getElementById('photo-bar');
+const touchControls = document.getElementById('touch-controls');
+const hitFlash = document.getElementById('hit-flash');
+const speedLines = document.getElementById('speed-lines');
+const toastEl = document.getElementById('toast');
+
+const hudScore = document.getElementById('hud-score');
+const hudCoins = document.getElementById('hud-coins');
+const hudCombo = document.getElementById('hud-combo');
+const hudMultiplier = document.getElementById('hud-multiplier');
+const stageProgressWrap = document.getElementById('stage-progress-wrap');
+const hudStageLabel = document.getElementById('hud-stage-label');
+const hudDistGoal = document.getElementById('hud-dist-goal');
+const hudStageFill = document.getElementById('hud-stage-fill');
+const zoneBadge = document.getElementById('zone-badge');
+const zoneName = document.getElementById('zone-name');
+const zoneDot = document.querySelector('.zone-dot');
+const powerupStrip = document.getElementById('powerup-strip');
+const boardCountEl = document.getElementById('board-count');
+const menuBestEl = document.getElementById('menu-best');
+const menuTotalCoinsEl = document.getElementById('menu-total-coins');
+const menuActiveStageEl = document.getElementById('menu-active-stage');
+const btnPlayLabel = document.getElementById('btn-play-label');
+const rigStatusEl = document.getElementById('rig-status');
+const pwaBadge = document.getElementById('pwa-badge');
+const pwaStatusText = document.getElementById('pwa-status-text');
+
+/* ---------- Procedural Web Audio SFX ---------- */
+class SoundFX {
+  constructor() {
+    this.ctx = null;
+    this.enabled = save.audioEnabled;
+  }
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+  }
+  tone(freq, endFreq, dur, type = 'sine', vol = 0.08, delay = 0) {
+    if (!this.enabled || !this.ctx) return;
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(vol, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+  coin(combo = 0) {
+    const base = 660 + Math.min(combo, 12) * 32;
+    this.tone(base, base * 1.45, 0.1, 'triangle', 0.07);
+    this.tone(base * 1.5, base * 1.82, 0.08, 'sine', 0.04, 0.045);
+  }
+  jump() { this.tone(240, 560, 0.14, 'sine', 0.08); }
+  slide() { this.tone(360, 120, 0.13, 'triangle', 0.06); }
+  lane() { this.tone(320, 410, 0.055, 'sine', 0.04); }
+  powerup() {
+    this.tone(440, 880, 0.14, 'triangle', 0.08);
+    this.tone(660, 1320, 0.18, 'sine', 0.06, 0.08);
+  }
+  win() {
+    this.tone(523, 659, 0.16, 'triangle', 0.09, 0);
+    this.tone(659, 784, 0.16, 'triangle', 0.09, 0.14);
+    this.tone(784, 1046, 0.34, 'sine', 0.1, 0.28);
+  }
+  boardBreak() {
+    this.tone(280, 60, 0.32, 'sawtooth', 0.1);
+    this.tone(520, 140, 0.22, 'triangle', 0.07);
+  }
+  crash() {
+    this.tone(180, 38, 0.42, 'sawtooth', 0.12);
+    this.tone(95, 28, 0.48, 'square', 0.06);
+  }
+}
+const sfx = new SoundFX();
+
+/* ---------- Three.js Renderer + Realistic Environment Reflections ---------- */
+const renderer = new THREE.WebGLRenderer({
+  canvas,
+  antialias: true,
+  preserveDrawingBuffer: true,
+  powerPreference: 'high-performance',
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.08;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(MOODS.dusk.fogColor, MOODS.dusk.fogDensity);
+
+// Procedural IBL reflections so wet puddles, glass & metal look genuinely realistic!
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+scene.environment = envRT.texture;
+scene.environmentIntensity = 0.55;
+
+const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 340);
+camera.position.set(0, 3.8, 8.2);
+
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true;
+orbit.dampingFactor = 0.06;
+orbit.enablePan = false;
+orbit.minDistance = 2.4;
+orbit.maxDistance = 13;
+orbit.maxPolarAngle = Math.PI * 0.49;
+orbit.enabled = false;
+
+/* ---------- Realistic Atmospheric Sky Dome ---------- */
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    uTop: { value: new THREE.Color(MOODS.dusk.skyTop) },
+    uMid: { value: new THREE.Color(MOODS.dusk.skyMid) },
+    uHorizon: { value: new THREE.Color(MOODS.dusk.skyHorizon) },
+  },
+  vertexShader: `
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 wp = modelMatrix * vec4(position, 1.0);
+      vWorldPos = wp.xyz;
+      gl_Position = projectionMatrix * viewMatrix * wp;
+    }
+  `,
+  fragmentShader: `
+    uniform vec3 uTop;
+    uniform vec3 uMid;
+    uniform vec3 uHorizon;
+    varying vec3 vWorldPos;
+    void main() {
+      vec3 dir = normalize(vWorldPos);
+      float h = dir.y;
+      vec3 col = mix(uHorizon, uMid, smoothstep(-0.04, 0.22, h));
+      col = mix(col, uTop, smoothstep(0.20, 0.72, h));
+      float glow = exp(-pow(max(h + 0.02, 0.0) * 6.5, 2.0));
+      col += uHorizon * glow * 0.28;
+      // Soft atmospheric sun/moon disc straight down the avenue
+      float sun = pow(max(dot(dir, normalize(vec3(0.18, 0.14, -1.0))), 0.0), 48.0);
+      col += uHorizon * sun * 0.45;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(260, 28, 18), skyMat));
+
+/* ---------- Lights ---------- */
+const hemiLight = new THREE.HemisphereLight(MOODS.dusk.hemiSky, MOODS.dusk.hemiGround, MOODS.dusk.hemiIntensity);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(MOODS.dusk.sunColor, MOODS.dusk.sunIntensity);
+sunLight.position.set(16, 26, 12);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.camera.near = 2;
+sunLight.shadow.camera.far = 75;
+sunLight.shadow.camera.left = -16;
+sunLight.shadow.camera.right = 16;
+sunLight.shadow.camera.top = 24;
+sunLight.shadow.camera.bottom = -18;
+sunLight.shadow.bias = -0.0005;
+scene.add(sunLight);
+
+const rimLight = new THREE.DirectionalLight(MOODS.dusk.rimColor, MOODS.dusk.rimIntensity);
+rimLight.position.set(-14, 10, -24);
+scene.add(rimLight);
+
+const playerSpot = new THREE.PointLight(0xfff0dc, 1.5, 12, 1.6);
+playerSpot.position.set(0, 3.0, 2.0);
+scene.add(playerSpot);
+
+/* ---------- Realistic Procedural PBR Textures ---------- */
+function makeWetAsphaltMaps() {
+  const size = 512;
+  const colC = document.createElement('canvas');
+  const rghC = document.createElement('canvas');
+  colC.width = rghC.width = size;
+  colC.height = rghC.height = size;
+  const c = colC.getContext('2d');
+  const r = rghC.getContext('2d');
+
+  // Base dark asphalt grain
+  c.fillStyle = '#1b1f29';
+  c.fillRect(0, 0, size, size);
+  r.fillStyle = '#999999'; // damp matte base
+  r.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = 22 + Math.floor(Math.random() * 24);
+    c.fillStyle = `rgb(${v},${v + 2},${v + 7})`;
+    c.fillRect(x, y, 2, 2);
+  }
+
+  // Subtle tire wear lanes
+  const lanesX = [size * 0.25, size * 0.5, size * 0.75];
+  lanesX.forEach((lx) => {
+    for (const off of [-28, 28]) {
+      const grad = c.createLinearGradient(lx + off - 18, 0, lx + off + 18, 0);
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(0.5, 'rgba(10,12,18,0.42)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = grad;
+      c.fillRect(lx + off - 18, 0, 36, size);
+    }
+  });
+
+  // Glossy rainwater puddles in roughness map!
+  for (let i = 0; i < 16; i++) {
+    const px = Math.random() * size;
+    const py = Math.random() * size;
+    const rx = 28 + Math.random() * 68;
+    const ry = 48 + Math.random() * 110;
+    const g = r.createRadialGradient(px, py, 4, px, py, Math.max(rx, ry));
+    g.addColorStop(0, 'rgba(16,16,16,0.92)'); // mirror-wet!
+    g.addColorStop(0.65, 'rgba(42,42,42,0.55)');
+    g.addColorStop(1, 'rgba(150,150,150,0)');
+    r.fillStyle = g;
+    r.save();
+    r.translate(px, py);
+    r.scale(rx / Math.max(rx, ry), ry / Math.max(rx, ry));
+    r.beginPath();
+    r.arc(0, 0, Math.max(rx, ry), 0, Math.PI * 2);
+    r.fill();
+    r.restore();
+
+    // Slightly darken puddle in albedo
+    c.fillStyle = 'rgba(8,12,20,0.22)';
+    c.beginPath();
+    c.ellipse(px, py, rx * 0.72, ry * 0.72, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // Crisp realistic road lane markings
+  c.fillStyle = 'rgba(235,240,255,0.78)';
+  for (const x of [size * 0.37, size * 0.63]) {
+    for (let y = 16; y < size; y += 128) {
+      c.fillRect(x - 3, y, 6, 62);
+    }
+  }
+  // Solid shoulder lines
+  c.fillStyle = 'rgba(255,215,170,0.55)';
+  c.fillRect(22, 0, 7, size);
+  c.fillRect(size - 29, 0, 7, size);
+
+  const map = new THREE.CanvasTexture(colC);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1, 2);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const roughMap = new THREE.CanvasTexture(rghC);
+  roughMap.wrapS = roughMap.wrapT = THREE.RepeatWrapping;
+  roughMap.repeat.set(1, 2);
+  return { map, roughMap };
+}
+
+function makeFacadeTextures(variant) {
+  const c = document.createElement('canvas');
+  const e = document.createElement('canvas');
+  c.width = e.width = 256;
+  c.height = e.height = 512;
+  const ctx = c.getContext('2d');
+  const em = e.getContext('2d');
+
+  ctx.fillStyle = variant === 0 ? '#1d2433' : variant === 1 ? '#292731' : '#18212f';
+  ctx.fillRect(0, 0, 256, 512);
+  em.fillStyle = '#000000';
+  em.fillRect(0, 0, 256, 512);
+
+  // Subtle architectural mullions
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let x = 0; x < 256; x += 32) ctx.fillRect(x, 0, 2, 512);
+  for (let y = 0; y < 512; y += 24) ctx.fillRect(0, y, 256, 2);
+
+  const rows = variant === 1 ? 18 : 24;
+  const cols = variant === 1 ? 6 : 8;
+  const cw = 256 / cols;
+  const ch = 512 / rows;
+
+  for (let ry = 0; ry < rows; ry++) {
+    const floorLitBias = Math.random() * 0.55 + 0.15;
+    for (let cx = 0; cx < cols; cx++) {
+      const lit = Math.random() < floorLitBias;
+      const wx = cx * cw + 4;
+      const wy = ry * ch + 4;
+      const ww = cw - 8;
+      const wh = ch - 8;
+      // Glass tint
+      ctx.fillStyle = lit ? '#364a66' : '#131926';
+      ctx.fillRect(wx, wy, ww, wh);
+      if (lit) {
+        const warm = Math.random() > 0.35;
+        const a = (0.35 + Math.random() * 0.6).toFixed(2);
+        em.fillStyle = warm ? `rgba(255, 224, 178, ${a})` : `rgba(170, 228, 255, ${a})`;
+        em.fillRect(wx, wy, ww, wh);
+      }
+    }
+  }
+
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(e);
+  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
+}
+
+function makeHighwaySignTexture(labelA, labelB) {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0d2624';
+  ctx.fillRect(0, 0, 512, 128);
+  ctx.strokeStyle = '#d4f5ee';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, 496, 112);
+  ctx.fillStyle = '#f2fffc';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(labelA, 256, 58);
+  ctx.fillStyle = '#73ffd8';
+  ctx.font = 'bold 26px sans-serif';
+  ctx.fillText(labelB, 256, 98);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeGlowSpriteTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+  g.addColorStop(0, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.25, 'rgba(255,210,165,0.45)');
+  g.addColorStop(1, 'rgba(255,160,120,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+const asphaltMaps = makeWetAsphaltMaps();
+const facadeSets = [makeFacadeTextures(0), makeFacadeTextures(1), makeFacadeTextures(2)];
+const signTexA = makeHighwaySignTexture('SHUTO EXPRESSWAY  ↑', 'NIKAN DISTRICT · C1');
+const signTexB = makeHighwaySignTexture('EDENFALL BAY  ↗', 'OUTER LOOP · 24H');
+const glowTex = makeGlowSpriteTexture();
+
+/* ---------- Materials ---------- */
+const mats = {
+  road: new THREE.MeshStandardMaterial({
+    map: asphaltMaps.map,
+    roughnessMap: asphaltMaps.roughMap,
+    color: MOODS.dusk.roadTint,
+    roughness: MOODS.dusk.roadRoughness,
+    metalness: MOODS.dusk.roadMetalness,
+    bumpMap: asphaltMaps.roughMap,
+    bumpScale: 0.025,
+  }),
+  concrete: new THREE.MeshStandardMaterial({ color: 0x353947, roughness: 0.82, metalness: 0.1 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x262d3d, roughness: 0.34, metalness: 0.78 }),
+  neonA: new THREE.MeshBasicMaterial({ color: MOODS.dusk.neonA }),
+  neonB: new THREE.MeshBasicMaterial({ color: MOODS.dusk.neonB }),
+  facades: facadeSets.map((f) => new THREE.MeshStandardMaterial({
+    map: f.map,
+    emissiveMap: f.emissiveMap,
+    emissive: new THREE.Color(MOODS.dusk.facadeEmissive),
+    emissiveIntensity: MOODS.dusk.facadeIntensity,
+    roughness: 0.38,
+    metalness: 0.42,
+  })),
+  roof: new THREE.MeshStandardMaterial({ color: 0x1d2230, roughness: 0.72, metalness: 0.25 }),
+  treeTrunk: new THREE.MeshStandardMaterial({ color: 0x3a2c2b, roughness: 0.92 }),
+  treeBloom: new THREE.MeshStandardMaterial({
+    color: MOODS.dusk.treeColor,
+    emissive: new THREE.Color(MOODS.dusk.treeColor),
+    emissiveIntensity: 0.14,
+    roughness: 0.75,
+  }),
+  gold: new THREE.MeshStandardMaterial({
+    color: 0xffd15c,
+    emissive: 0xff9b21,
+    emissiveIntensity: 0.6,
+    roughness: 0.18,
+    metalness: 0.9,
+  }),
+  tramBody: new THREE.MeshStandardMaterial({ color: 0xe6ebf5, roughness: 0.22, metalness: 0.55 }),
+  tramGlass: new THREE.MeshStandardMaterial({
+    color: 0x122238,
+    emissive: 0x1f477a,
+    emissiveIntensity: 0.38,
+    roughness: 0.08,
+    metalness: 0.92,
+  }),
+  barrierBody: new THREE.MeshStandardMaterial({ color: 0x252a38, roughness: 0.48, metalness: 0.48 }),
+  lampGlow: new THREE.SpriteMaterial({
+    map: glowTex,
+    color: MOODS.dusk.neonA,
+    transparent: true,
+    opacity: 0.55,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+};
+
+/* ---------- Rich Realistic City Chunks (SHUTO × git.gp) ---------- */
+const chunks = [];
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+// Distant atmospheric skyline ring
+const distantGroup = new THREE.Group();
+for (let i = 0; i < 30; i++) {
+  const angle = (i / 30) * Math.PI * 2;
+  const radius = 105 + (i % 3) * 18;
+  const w = 12 + ((i * 7) % 10);
+  const h = 34 + ((i * 19) % 58);
+  const d = 12 + ((i * 5) % 9);
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats.roof);
+  tower.position.set(Math.cos(angle) * radius, h * 0.5 - 6, Math.sin(angle) * radius - 60);
+  distantGroup.add(tower);
+}
+scene.add(distantGroup);
+
+function buildTree(x, z) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 2.2, 7), mats.treeTrunk);
+  trunk.position.y = 1.1;
+  g.add(trunk);
+  // Layered soft cherry blossom clusters
+  const offsets = [[0, 2.9, 0, 1.15], [-0.7, 2.55, 0.35, 0.78], [0.72, 2.65, -0.3, 0.82], [0.1, 3.45, 0.25, 0.74]];
+  offsets.forEach(([ox, oy, oz, rad]) => {
+    const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), mats.treeBloom);
+    puff.position.set(ox, oy, oz);
+    puff.scale.set(1.1, 0.76, 1.05);
+    g.add(puff);
+  });
+  g.position.set(x, 0.32, z);
+  return g;
+}
+
+function buildSkyscraper(side, idx, k) {
+  const g = new THREE.Group();
+  const w = 7 + ((idx * 3 + k * 5 + (side > 0 ? 2 : 0)) % 7);
+  const d = 9 + ((idx * 4 + k * 3) % 8);
+  const h = 18 + ((idx * 11 + k * 15 + (side > 0 ? 6 : 0)) % 34);
+  const facadeMat = mats.facades[(idx + k + (side > 0 ? 1 : 0)) % mats.facades.length];
+
+  const main = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), facadeMat);
+  main.position.y = h * 0.5;
+  g.add(main);
+
+  // Setback upper tier (realistic architecture silhouette!)
+  if (h > 26) {
+    const topW = w * 0.72;
+    const topD = d * 0.7;
+    const topH = 4 + (idx % 5);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(topW, topH, topD), facadeMat);
+    crown.position.y = h + topH * 0.5;
+    g.add(crown);
+
+    // Rooftop antenna + aviation beacon
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.11, 5.5, 6), mats.steel);
+    mast.position.set(topW * 0.18, h + topH + 2.75, 0);
+    g.add(mast);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), mats.neonA);
+    beacon.position.set(topW * 0.18, h + topH + 5.5, 0);
+    g.add(beacon);
+  }
+
+  // Rooftop mechanical parapet
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.45, d + 0.3), mats.roof);
+  parapet.position.y = h + 0.15;
+  g.add(parapet);
+
+  // Sleek SHUTO vertical accent strip on inner edge
+  if ((idx + k) % 2 === 0) {
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.16, h * 0.78, 0.2),
+      (idx + (side > 0 ? 1 : 0)) % 2 === 0 ? mats.neonB : mats.neonA
+    );
+    strip.position.set(side < 0 ? w * 0.5 + 0.08 : -w * 0.5 - 0.08, h * 0.44, d * 0.24);
+    g.add(strip);
+  }
+
+  // Realistic glowing horizontal storefront / billboard on inner face
+  if (k === 0 && idx % 2 === 1) {
+    const bb = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 2.6, 5.2),
+      side < 0 ? mats.neonB : mats.neonA
+    );
+    bb.position.set(side < 0 ? w * 0.5 + 0.16 : -w * 0.5 - 0.16, 7.2, 0);
+    g.add(bb);
+  }
+
+  return g;
+}
+
+function buildChunk(idx) {
+  const g = new THREE.Group();
+  g.position.z = -idx * CHUNK_LEN;
+
+  // Wet PBR asphalt deck
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_WIDTH, CHUNK_LEN), mats.road);
+  road.rotation.x = -Math.PI / 2;
+  road.receiveShadow = true;
+  g.add(road);
+
+  for (const side of [-1, 1]) {
+    // Concrete Jersey barrier curb + top steel guardrail
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.48, CHUNK_LEN), mats.concrete);
+    curb.position.set(side * (ROAD_WIDTH * 0.5 + 0.46), 0.22, 0);
+    curb.receiveShadow = true;
+    g.add(curb);
+
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, CHUNK_LEN), mats.steel);
+    rail.position.set(side * (ROAD_WIDTH * 0.5 + 0.35), 0.92, 0);
+    g.add(rail);
+
+    // Subtle recessed LED guide strip along curb
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.09, 0.07, CHUNK_LEN),
+      side < 0 ? mats.neonA : mats.neonB
+    );
+    strip.position.set(side * (ROAD_WIDTH * 0.5 + 0.02), 0.44, 0);
+    g.add(strip);
+
+    // Sidewalk terrace plaza
+    const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(44, CHUNK_LEN), mats.roof);
+    sidewalk.rotation.x = -Math.PI / 2;
+    sidewalk.position.set(side * (ROAD_WIDTH * 0.5 + 22.9), 0.04, 0);
+    g.add(sidewalk);
+
+    // Curved-look streetlamp with soft volumetric halo sprite
+    const lampZ = -CHUNK_LEN * 0.22;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.1, 6.2, 8), mats.steel);
+    pole.position.set(side * (ROAD_WIDTH * 0.5 + 1.05), 3.1, lampZ);
+    g.add(pole);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.1, 0.12), mats.steel);
+    arm.position.set(side * (ROAD_WIDTH * 0.5 + 0.12), 6.12, lampZ);
+    g.add(arm);
+
+    const fixture = new THREE.Mesh(
+      new THREE.BoxGeometry(0.7, 0.07, 0.22),
+      side < 0 ? mats.neonA : mats.neonB
+    );
+    fixture.position.set(side * (ROAD_WIDTH * 0.5 - 0.55), 6.06, lampZ);
+    g.add(fixture);
+
+    const halo = new THREE.Sprite(mats.lampGlow);
+    halo.position.set(side * (ROAD_WIDTH * 0.5 - 0.55), 5.85, lampZ);
+    halo.scale.set(3.2, 3.2, 1);
+    g.add(halo);
+
+    // Cherry blossom tree in sleek planter along the boulevard!
+    if (idx % 2 === 0 || side > 0) {
+      g.add(buildTree(side * (ROAD_WIDTH * 0.5 + 3.2), CHUNK_LEN * 0.18));
+    }
+
+    // Layered realistic skyscrapers
+    for (let k = 0; k < 2; k++) {
+      const b = buildSkyscraper(side, idx, k);
+      const xOff = ROAD_WIDTH * 0.5 + 8.5 + k * 11.2;
+      const zOff = (k - 0.5) * (CHUNK_LEN * 0.48);
+      b.position.set(side * xOff, 0, zOff);
+      g.add(b);
+    }
+  }
+
+  // SHUTO overhead highway truss gantry with realistic illuminated direction sign
+  if (idx % 2 === 0) {
+    const gantry = new THREE.Group();
+    gantry.position.z = -CHUNK_LEN * 0.5;
+    for (const side of [-1, 1]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 8.1, 0.52), mats.steel);
+      leg.position.set(side * (ROAD_WIDTH * 0.5 + 1.2), 4.05, 0);
+      gantry.add(leg);
+    }
+    const trussTop = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 3.0, 0.46, 0.58), mats.steel);
+    trussTop.position.set(0, 7.9, 0);
+    gantry.add(trussTop);
+
+    const signMat = new THREE.MeshBasicMaterial({ map: idx % 4 === 0 ? signTexA : signTexB });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.65), signMat);
+    sign.position.set(0, 7.85, 0.32);
+    gantry.add(sign);
+
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(ROAD_WIDTH + 1.4, 0.08, 0.12),
+      idx % 4 === 0 ? mats.neonB : mats.neonA
+    );
+    strip.position.set(0, 7.56, 0.3);
+    gantry.add(strip);
+    g.add(gantry);
+  }
+
+  worldGroup.add(g);
+  return g;
+}
+
+for (let i = 0; i < CHUNK_COUNT; i++) chunks.push(buildChunk(i));
+
+/* ---------- Finish Gate Arch (for Stage Mode!) ---------- */
+const finishArch = new THREE.Group();
+for (const side of [-1, 1]) {
+  const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 6.2, 0.65), mats.gold);
+  col.position.set(side * (ROAD_WIDTH * 0.5 - 0.1), 3.1, 0);
+  finishArch.add(col);
+}
+const archBeam = new THREE.Mesh(new THREE.BoxGeometry(ROAD_WIDTH + 1.0, 0.9, 0.7), mats.gold);
+archBeam.position.set(0, 6.1, 0);
+finishArch.add(archBeam);
+const finishLine = new THREE.Mesh(
+  new THREE.PlaneGeometry(ROAD_WIDTH, 1.4),
+  new THREE.MeshBasicMaterial({ color: 0xffd15c, transparent: true, opacity: 0.75 })
+);
+finishLine.rotation.x = -Math.PI / 2;
+finishLine.position.y = 0.04;
+finishArch.add(finishLine);
+finishArch.visible = false;
+scene.add(finishArch);
+
+/* ---------- Particles (Rain + Cherry Blossom Petals) ---------- */
+function createParticleLayer(count, size, color, spreadX, spreadY, spreadZ, opacity) {
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * spreadX;
+    pos[i * 3 + 1] = Math.random() * spreadY;
+    pos[i * 3 + 2] = -Math.random() * spreadZ + 12;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({
+    color, size, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const pts = new THREE.Points(geo, mat);
+  scene.add(pts);
+  return { pts, mat, spreadX, spreadY, spreadZ };
+}
+const rainLayer = createParticleLayer(340, 0.12, 0xc2ecff, 34, 18, 92, MOODS.dusk.rainOpacity);
+const petalLayer = createParticleLayer(130, 0.24, 0xffc6d6, 38, 15, 88, MOODS.dusk.petalOpacity);
+
+/* ---------- Burst FX ---------- */
+const bursts = [];
+const burstGeo = new THREE.OctahedronGeometry(0.11, 0);
+function spawnBurst(pos, color, count = 10, speed = 7) {
+  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
+  const items = [];
+  for (let i = 0; i < count; i++) {
+    const m = new THREE.Mesh(burstGeo, mat);
+    m.position.copy(pos);
+    const v = new THREE.Vector3((Math.random() - 0.5) * speed, Math.random() * speed * 0.78 + 2.2, (Math.random() - 0.5) * speed);
+    scene.add(m);
+    items.push({ m, v });
+  }
+  bursts.push({ items, mat, life: 0.5 });
+}
+
+/* ---------- Player & Dual-Animation Rigged Character Pipeline ---------- */
+const playerRoot = new THREE.Group();
+scene.add(playerRoot);
+const characterAnchor = new THREE.Group();
+playerRoot.add(characterAnchor);
+
+const shadowMesh = new THREE.Mesh(
+  new THREE.CircleGeometry(0.66, 24),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false })
+);
+shadowMesh.rotation.x = -Math.PI / 2;
+shadowMesh.position.y = 0.03;
+scene.add(shadowMesh);
+
+const hoverboardGroup = new THREE.Group();
+const deck = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 2.05), mats.steel);
+deck.position.y = 0.14;
+hoverboardGroup.add(deck);
+const deckGlow = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.04, 2.12), mats.neonB);
+deckGlow.position.y = 0.1;
+hoverboardGroup.add(deckGlow);
+hoverboardGroup.visible = false;
+playerRoot.add(hoverboardGroup);
+
+/* ---------- Villain Chaser (sword f — 113-joint Rigged Model) ---------- */
+const chaserRoot = new THREE.Group();
+chaserRoot.position.set(0, 0, 12);
+chaserRoot.visible = false;
+scene.add(chaserRoot);
+
+const chaserAnchor = new THREE.Group();
+chaserRoot.add(chaserAnchor);
+
+const chaserShadow = new THREE.Mesh(
+  new THREE.CircleGeometry(0.82, 24),
+  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false })
+);
+chaserShadow.rotation.x = -Math.PI / 2;
+chaserShadow.position.y = 0.03;
+chaserRoot.add(chaserShadow);
+
+const chaserGlowLight = new THREE.PointLight(0xff3355, 2.6, 10, 1.5);
+chaserGlowLight.position.set(0, 1.6, 0.6);
+chaserRoot.add(chaserGlowLight);
+
+let chaserMixer = null;
+let chaserAction = null;
+let chaserReady = false;
+let chaserZ = 12;
+let chaserX = 0;
+let chaserTargetZ = 12;
+let chaserAlertTimer = 0; // >0 means villain is actively close behind (2nd hit = caught!)
+let slowdownTimer = 0;    // >0 means Nikan just stumbled and is running slower
+
+function loadChaser() {
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('./vendor/draco/');
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(draco);
+
+  loader.load('./assets/chaser_model.glb', (gltf) => {
+    const model = gltf.scene;
+    model.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const scale = size.y > 0.001 ? 2.15 / size.y : 1; // taller imposing villain behind little Nikan!
+    model.scale.setScalar(scale);
+    model.updateMatrixWorld(true);
+    const g = new THREE.Box3().setFromObject(model);
+    const c = new THREE.Vector3();
+    g.getCenter(c);
+    model.position.x -= c.x;
+    model.position.z -= c.z;
+    model.position.y -= g.min.y;
+
+    chaserAnchor.rotation.y = Math.PI; // face forward (-Z) chasing Nikan
+    chaserAnchor.add(model);
+
+    // Load matching 113-joint Running animation clip
+    loader.load('./assets/chaser_run.glb', (animGltf) => {
+      if (animGltf.animations && animGltf.animations.length > 0) {
+        chaserMixer = new THREE.AnimationMixer(model);
+        chaserAction = chaserMixer.clipAction(animGltf.animations[0]);
+        chaserAction.enabled = true;
+        chaserAction.paused = false;
+        chaserAction.timeScale = 1.05;
+        chaserAction.play();
+      }
+      chaserReady = true;
+    }, undefined, () => { chaserReady = true; });
+  });
+}
+
+let characterModel = null;
+let characterBaseY = 0;
+let mixer = null;
+const animActions = {};
+let activeAction = null;
+let isRigged = false;
+
+function playAnim(name, speed = 1, fade = 0.2) {
+  if (!isRigged || !animActions[name]) return;
+  const next = animActions[name];
+  if (activeAction === next) {
+    next.timeScale = speed;
+    return;
+  }
+  if (activeAction) activeAction.fadeOut(fade);
+  next.enabled = true;
+  next.paused = false;
+  next.timeScale = speed;
+  next.reset().fadeIn(fade).play();
+  activeAction = next;
+}
+
+function loadCharacter() {
+  const activeChar = CHARACTER_ROSTER.find((c) => c.id === save.selectedChar) || CHARACTER_ROSTER[0];
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('./vendor/draco/'); // 100% offline local decoder!
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(draco);
+
+  loadingStatus.textContent = 'در حال بارگذاری مدل دویدن نیکان...';
+  loader.load(
+    activeChar.modelRun,
+    (gltf) => {
+      loadingBar.style.width = '68%';
+      const model = gltf.scene;
+      model.traverse((obj) => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
+
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = size.y > 0.001 ? activeChar.targetHeight / size.y : 1;
+      model.scale.setScalar(scale);
+      model.updateMatrixWorld(true);
+      const grounded = new THREE.Box3().setFromObject(model);
+      const center = new THREE.Vector3();
+      grounded.getCenter(center);
+      model.position.x -= center.x;
+      model.position.z -= center.z;
+      model.position.y -= grounded.min.y;
+      characterBaseY = model.position.y;
+
+      characterAnchor.rotation.y = save.flip180 ? 0 : Math.PI;
+      characterAnchor.add(model);
+      characterModel = model;
+
+      if (gltf.animations && gltf.animations.length > 0) {
+        isRigged = true;
+        mixer = new THREE.AnimationMixer(model);
+        animActions.run = mixer.clipAction(gltf.animations[0]);
+        animActions.run.enabled = false;
+        playAnim('run', 1, 0.01);
+        rigStatusEl.textContent = 'مدل ریگ‌شده متصل شد (دویدن ✓)';
+      }
+
+      // Now attach Walking animation clip from nikan_walk.glb (same 52-joint rig!)
+      if (activeChar.modelWalk && isRigged) {
+        loadingStatus.textContent = 'اتصال انیمیشن راه رفتن...';
+        loader.load(
+          activeChar.modelWalk,
+          (walkGltf) => {
+            if (walkGltf.animations && walkGltf.animations.length > 0) {
+              animActions.walk = mixer.clipAction(walkGltf.animations[0]);
+              animActions.walk.enabled = false;
+              if (state === 'menu') playAnim('walk', 0.92, 0.2);
+              rigStatusEl.textContent = 'ریگ ۵۲ مفضلی متصل شد (راه رفتن + دویدن ✓)';
+            }
+            loadingBar.style.width = '100%';
+            setTimeout(() => loadingScreen.classList.add('done'), 220);
+          },
+          undefined,
+          () => {
+            loadingBar.style.width = '100%';
+            setTimeout(() => loadingScreen.classList.add('done'), 220);
+          }
+        );
+      } else {
+        loadingBar.style.width = '100%';
+        setTimeout(() => loadingScreen.classList.add('done'), 220);
+      }
+    },
+    (xhr) => {
+      if (xhr.total > 0) loadingBar.style.width = `${Math.min(62, Math.round((xhr.loaded / xhr.total) * 58) + 4)}%`;
+    },
+    () => {
+      loadingStatus.textContent = 'خطا در بارگذاری مدل';
+      setTimeout(() => loadingScreen.classList.add('done'), 400);
+    }
+  );
+}
+
+/* ---------- Obstacles, Teddy Coins & Power-Ups ---------- */
+const obstacles = [];
+const coins = [];
+const powerups = [];
+
+function makeLowBarrier() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.88, 0.42), mats.barrierBody);
+  base.position.y = 0.44;
+  base.castShadow = true;
+  g.add(base);
+  const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.14, 0.48), mats.neonA);
+  topBar.position.y = 0.88;
+  g.add(topBar);
+  g.userData = { type: 'low', halfW: 1.0, height: 0.96, halfD: 0.28 };
+  return g;
+}
+
+function makeOverheadGate() {
+  const g = new THREE.Group();
+  for (const s of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.75, 0.24), mats.steel);
+    leg.position.set(s * 1.05, 1.375, 0);
+    g.add(leg);
+  }
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.08, 0.36), mats.barrierBody);
+  panel.position.y = 2.02;
+  panel.castShadow = true;
+  g.add(panel);
+  const glow = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.12, 0.4), mats.neonB);
+  glow.position.y = 1.48;
+  g.add(glow);
+  g.userData = { type: 'high', halfW: 1.02, minY: 1.42, maxY: 2.65, halfD: 0.28 };
+  return g;
+}
+
+function makeCyberTram() {
+  const g = new THREE.Group();
+  const len = 8.4;
+  const h = 2.55;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.16, h, len), mats.tramBody);
+  body.position.y = h * 0.5 + 0.08;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.78, len - 0.5), mats.tramGlass);
+  cabin.position.y = h * 0.68;
+  g.add(cabin);
+  const roofStrip = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, len - 0.6), mats.neonB);
+  roofStrip.position.y = h + 0.12;
+  g.add(roofStrip);
+  for (const sx of [-0.66, 0.66]) {
+    const light = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.08), mats.neonA);
+    light.position.set(sx, 0.78, len * 0.5 + 0.02);
+    g.add(light);
+  }
+  g.userData = { type: 'tram', halfW: 1.06, height: h + 0.12, halfD: len * 0.5 };
+  return g;
+}
+
+function makeRampTram() {
+  const g = new THREE.Group();
+  const len = 7.4;
+  const h = 2.4;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.14, h, len), mats.tramBody);
+  body.position.set(0, h * 0.5, -2.5);
+  body.castShadow = true;
+  g.add(body);
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, len - 0.4), mats.neonA);
+  strip.position.set(0, h + 0.05, -2.5);
+  g.add(strip);
+  const rampLen = 4.6;
+  const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.18, rampLen), mats.steel);
+  ramp.position.set(0, h * 0.5, 1.2 + rampLen * 0.42);
+  ramp.rotation.x = Math.atan2(h, rampLen);
+  g.add(ramp);
+  const rampGlow = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.05, rampLen - 0.2), mats.neonB);
+  rampGlow.position.set(0, h * 0.5 + 0.11, 1.2 + rampLen * 0.42);
+  rampGlow.rotation.x = Math.atan2(h, rampLen);
+  g.add(rampGlow);
+  g.userData = { type: 'ramp', halfW: 1.04, height: h, halfD: 6.2, rampStartZ: 5.4, rampEndZ: 1.2, bodyEndZ: -6.2 };
+  return g;
+}
+
+const teddyTemplate = (() => {
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.11, 18), mats.gold);
+  disc.rotation.x = Math.PI / 2;
+  g.add(disc);
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.11, 12), mats.gold);
+    ear.rotation.x = Math.PI / 2;
+    ear.position.set(s * 0.29, 0.31, 0);
+    g.add(ear);
+  }
+  return g;
+})();
+
+function spawnCoin(lane, z, y = 1.02) {
+  const c = teddyTemplate.clone();
+  c.position.set(LANES[lane], y, z);
+  c.userData = { baseY: y, phase: z * 0.3 };
+  scene.add(c);
+  coins.push(c);
+}
+
+function spawnCoinLine(lane, startZ, count, spacing = 2.0, arc = false, baseY = 1.02) {
+  for (let i = 0; i < count; i++) {
+    const t = count > 1 ? i / (count - 1) : 0.5;
+    spawnCoin(lane, startZ - i * spacing, arc ? baseY + Math.sin(t * Math.PI) * 1.85 : baseY);
+  }
+}
+
+function spawnPowerup(lane, z) {
+  const types = [
+    { id: 'magnet', color: 0xff5e7e, label: 'آهنربا' },
+    { id: 'sneakers', color: 0x73ffd8, label: 'پرش بلند' },
+    { id: 'board', color: 0x48e5ff, label: 'هاوربورد' },
+  ];
+  const pick = types[Math.floor(Math.random() * types.length)];
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: pick.color, emissive: pick.color, emissiveIntensity: 0.78, roughness: 0.18, metalness: 0.7 })));
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 8, 22), new THREE.MeshBasicMaterial({ color: pick.color })));
+  g.position.set(LANES[lane], 1.25, z);
+  g.userData = { ...pick, baseY: 1.25 };
+  scene.add(g);
+  powerups.push(g);
+}
+
+let spawnCursorZ = -28;
+function spawnPattern(z) {
+  const r = Math.random();
+  const lanes = [0, 1, 2];
+  const freeLane = Math.floor(Math.random() * 3);
+
+  if (r < 0.28) {
+    lanes.forEach((l) => {
+      if (l === freeLane) spawnCoinLine(l, z + 3, 5, 2.0, false);
+      else {
+        const b = makeLowBarrier();
+        b.position.set(LANES[l], 0, z);
+        scene.add(b);
+        obstacles.push(b);
+        if (Math.random() > 0.45) spawnCoinLine(l, z + 4, 5, 2.0, true, 1.12);
+      }
+    });
+    return 21;
+  }
+  if (r < 0.52) {
+    lanes.forEach((l) => {
+      if (l === freeLane) spawnCoinLine(l, z + 2, 4, 2.1, false, 0.65);
+      else {
+        const gate = makeOverheadGate();
+        gate.position.set(LANES[l], 0, z);
+        scene.add(gate);
+        obstacles.push(gate);
+        spawnCoinLine(l, z + 2, 3, 2.1, false, 0.6);
+      }
+    });
+    return 20;
+  }
+  if (r < 0.76) {
+    const blockedCount = Math.random() > 0.48 ? 2 : 1;
+    const shuffled = [...lanes].sort(() => Math.random() - 0.5);
+    for (let i = 0; i < blockedCount; i++) {
+      const tram = makeCyberTram();
+      tram.position.set(LANES[shuffled[i]], 0, z);
+      scene.add(tram);
+      obstacles.push(tram);
+    }
+    const open = shuffled[blockedCount];
+    spawnCoinLine(open, z + 4, 5, 2.0, false);
+    if (Math.random() > 0.7) spawnPowerup(open, z - 8);
+    return 25;
+  }
+  const rt = makeRampTram();
+  rt.position.set(LANES[freeLane], 0, z);
+  scene.add(rt);
+  obstacles.push(rt);
+  spawnCoinLine(freeLane, z - 0.2, 5, 1.65, false, 3.3);
+  const sideLane = (freeLane + 1) % 3;
+  const b = makeLowBarrier();
+  b.position.set(LANES[sideLane], 0, z);
+  scene.add(b);
+  obstacles.push(b);
+  return 26;
+}
+
+function clearEntities() {
+  [...obstacles, ...coins, ...powerups].forEach((o) => scene.remove(o));
+  obstacles.length = 0;
+  coins.length = 0;
+  powerups.length = 0;
+}
+
+/* ---------- Game State ---------- */
+let state = 'menu'; // menu | playing | paused | gameover | photo
+let prevState = 'menu';
+let runMode = 'stage'; // stage | endless
+let currentLevel = LEVELS[Math.min(save.unlockedLevel - 1, LEVELS.length - 1)];
+
+let speed = currentLevel.baseSpeed;
+let distance = 0;
+let score = 0;
+let runCoins = 0;
+let comboTimer = 0;
+let multiplier = 1;
+
+let laneIdx = 1;
+let playerX = 0;
+let playerY = 0;
+let playerVelY = 0;
+let groundY = 0;
+let isSliding = false;
+let slideTimer = 0;
+let invulnTimer = 0;
+let shakeTimer = 0;
+
+let boardsOwned = 2;
+let activeBoardTimer = 0;
+let magnetTimer = 0;
+let sneakerTimer = 0;
+let jumpBuffer = 0;
+
+/* ---------- Sync Menu & Campaign UI ---------- */
+function syncMenuStats() {
+  menuBestEl.textContent = save.bestScore.toLocaleString('en-US');
+  menuTotalCoinsEl.textContent = save.totalCoins.toLocaleString('en-US');
+  menuActiveStageEl.textContent = `مرحله ${currentLevel.id} · ${currentLevel.name}`;
+  btnPlayLabel.textContent = `شروع مرحله ${currentLevel.id}`;
+}
+syncMenuStats();
+
+function renderLevelsGrid() {
+  const grid = document.getElementById('levels-grid');
+  grid.innerHTML = LEVELS.map((lv) => {
+    const locked = lv.id > save.unlockedLevel;
+    const stars = save.starsByLevel[lv.id] || 0;
+    const starStr = [0, 1, 2].map((i) => (i < stars ? '⭐' : '☆')).join('');
+    return `
+      <button class="level-card ${locked ? 'locked' : ''} ${lv.id === currentLevel.id ? 'active' : ''}" data-lv="${lv.id}" ${locked ? 'disabled' : ''}>
+        <span class="level-num">${locked ? '🔒 قفل' : `مرحله ${lv.id}`}</span>
+        <span class="level-name">${lv.name}</span>
+        <span class="level-goal">${lv.targetDistance}m · 🐻 ${lv.targetCoins}</span>
+        <span class="level-stars">${starStr}</span>
+      </button>
+    `;
+  }).join('');
+
+  grid.querySelectorAll('[data-lv]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = Number(btn.dataset.lv);
+      const found = LEVELS.find((x) => x.id === id);
+      if (!found || id > save.unlockedLevel) return;
+      currentLevel = found;
+      levelsOverlay.classList.add('hidden');
+      syncMenuStats();
+      startRun('stage');
+    });
+  });
+}
+
+function renderCharsGrid() {
+  const grid = document.getElementById('chars-grid');
+  grid.innerHTML = CHARACTER_ROSTER.map((ch) => {
+    const isActive = ch.id === save.selectedChar;
+    const locked = !ch.unlockedByDefault;
+    return `
+      <div class="char-card ${isActive ? 'active' : ''} ${locked ? 'locked' : ''}">
+        <div class="char-info">
+          <h4>${ch.name}</h4>
+          <div class="char-era">${ch.era}</div>
+          <p class="char-desc">${locked ? ch.unlockHint : ch.description}</p>
+        </div>
+        <span class="char-badge">${isActive ? 'انتخاب شده' : locked ? 'قفل' : 'انتخاب'}</span>
+      </div>
+    `;
+  }).join('');
+}
+
+/* ---------- Dynamic Mood Interpolation ---------- */
+const cTmp = new THREE.Color();
+function lerpColor(target, hex, a) {
+  cTmp.setHex(hex);
+  target.lerp(cTmp, a);
+}
+function resolveTargetMood() {
+  if (runMode === 'stage' && state === 'playing') return MOODS[currentLevel.mood];
+  if (save.moodMode !== 'auto') return MOODS[save.moodMode];
+  if (state === 'menu') return MOODS[currentLevel.mood];
+  return MOODS[MOOD_ORDER[Math.floor(distance / 260) % MOOD_ORDER.length]];
+}
+
+let lastZone = '';
+function updateMood(dt) {
+  const target = resolveTargetMood();
+  const a = 1 - Math.exp(-dt * 1.4);
+  lerpColor(skyMat.uniforms.uTop.value, target.skyTop, a);
+  lerpColor(skyMat.uniforms.uMid.value, target.skyMid, a);
+  lerpColor(skyMat.uniforms.uHorizon.value, target.skyHorizon, a);
+  lerpColor(scene.fog.color, target.fogColor, a);
+  scene.fog.density += (target.fogDensity - scene.fog.density) * a;
+  lerpColor(sunLight.color, target.sunColor, a);
+  sunLight.intensity += (target.sunIntensity - sunLight.intensity) * a;
+  lerpColor(hemiLight.color, target.hemiSky, a);
+  lerpColor(hemiLight.groundColor, target.hemiGround, a);
+  hemiLight.intensity += (target.hemiIntensity - hemiLight.intensity) * a;
+  lerpColor(rimLight.color, target.rimColor, a);
+  rimLight.intensity += (target.rimIntensity - rimLight.intensity) * a;
+  lerpColor(mats.road.color, target.roadTint, a);
+  mats.road.roughness += (target.roadRoughness - mats.road.roughness) * a;
+  mats.road.metalness += (target.roadMetalness - mats.road.metalness) * a;
+  lerpColor(mats.neonA.color, target.neonA, a);
+  lerpColor(mats.neonB.color, target.neonB, a);
+  lerpColor(mats.treeBloom.color, target.treeColor, a);
+  lerpColor(mats.treeBloom.emissive, target.treeColor, a);
+  lerpColor(mats.lampGlow.color, target.neonA, a);
+  mats.facades.forEach((fm) => {
+    lerpColor(fm.emissive, target.facadeEmissive, a);
+    fm.emissiveIntensity += (target.facadeIntensity - fm.emissiveIntensity) * a;
+  });
+  rainLayer.mat.opacity += (target.rainOpacity - rainLayer.mat.opacity) * a;
+  petalLayer.mat.opacity += (target.petalOpacity - petalLayer.mat.opacity) * a;
+
+  if (lastZone !== target.name) {
+    lastZone = target.name;
+    zoneName.textContent = target.name;
+    const hex = '#' + target.neonA.toString(16).padStart(6, '0');
+    zoneDot.style.background = hex;
+    zoneDot.style.boxShadow = `0 0 10px ${hex}`;
+  }
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 1800);
+}
+
+/* ---------- Gameplay Actions ---------- */
+function moveLane(dir) {
+  if (state !== 'playing') return;
+  const next = Math.max(0, Math.min(2, laneIdx + dir));
+  if (next !== laneIdx) { laneIdx = next; sfx.lane(); }
+}
+
+function doJump() {
+  if (state !== 'playing') return;
+  if (playerY <= groundY + 0.08) {
+    isSliding = false;
+    slideTimer = 0;
+    playerVelY = sneakerTimer > 0 ? SUPER_JUMP_VEL : JUMP_VEL;
+    sfx.jump();
+  } else {
+    jumpBuffer = 0.16;
+  }
+}
+
+function doSlide() {
+  if (state !== 'playing') return;
+  if (playerY > groundY + 0.25) playerVelY = Math.min(playerVelY, -28);
+  isSliding = true;
+  slideTimer = 0.58;
+  sfx.slide();
+}
+
+function activateBoard() {
+  if (state !== 'playing') return;
+  if (activeBoardTimer > 0 || boardsOwned <= 0) {
+    if (boardsOwned <= 0) showToast('هاوربوردی نداری!');
+    return;
+  }
+  boardsOwned -= 1;
+  activeBoardTimer = 10;
+  hoverboardGroup.visible = true;
+  boardCountEl.textContent = boardsOwned;
+  sfx.powerup();
+  spawnBurst(new THREE.Vector3(playerX, playerY + 0.4, 0), 0x48e5ff, 14, 8);
+  showToast('هاوربورد فعال شد! 🛹');
+}
+
+function startRun(mode = runMode) {
+  sfx.unlock();
+  runMode = mode;
+  clearEntities();
+  state = 'playing';
+  distance = 0;
+  score = 0;
+  runCoins = 0;
+  speed = runMode === 'stage' ? currentLevel.baseSpeed : 19;
+  comboTimer = 0;
+  multiplier = 1;
+  laneIdx = 1;
+  playerX = 0;
+  playerY = 0;
+  playerVelY = 0;
+  groundY = 0;
+  isSliding = false;
+  slideTimer = 0;
+  invulnTimer = 0;
+  activeBoardTimer = 0;
+  magnetTimer = 0;
+  sneakerTimer = 0;
+  boardsOwned = 2;
+  hoverboardGroup.visible = false;
+  boardCountEl.textContent = boardsOwned;
+  finishArch.visible = false;
+
+  // Dramatic opening chase: villain sprints behind Nikan briefly then falls back as speed climbs!
+  chaserAlertTimer = 3.2;
+  slowdownTimer = 0;
+  chaserZ = 2.6;
+  chaserTargetZ = 2.6;
+  chaserX = 0;
+  chaserRoot.position.set(0, 0, chaserZ);
+  chaserRoot.visible = chaserReady;
+
+  spawnCursorZ = -26;
+  for (let i = 0; i < 6; i++) spawnCursorZ -= spawnPattern(spawnCursorZ);
+
+  menuOverlay.classList.add('hidden');
+  levelsOverlay.classList.add('hidden');
+  charsOverlay.classList.add('hidden');
+  gameoverOverlay.classList.add('hidden');
+  pauseOverlay.classList.add('hidden');
+  photoBar.classList.add('hidden');
+  hud.classList.remove('hidden');
+  stageProgressWrap.classList.toggle('hidden', runMode !== 'stage');
+  zoneBadge.classList.toggle('hidden', runMode === 'stage');
+  hudStageLabel.textContent = `مرحله ${currentLevel.id}`;
+  touchControls.classList.toggle('hidden', !save.showTouchPad);
+  orbit.enabled = false;
+  if (isRigged) playAnim('run', 1.0, 0.16);
+}
+
+function finishStage() {
+  state = 'gameover';
+  sfx.win();
+  spawnBurst(new THREE.Vector3(playerX, playerY + 1.8, 0), 0xffd15c, 28, 12);
+  if (isRigged && animActions.walk) playAnim('walk', 0.9, 0.25);
+
+  const earnedStars = runCoins >= currentLevel.targetCoins ? 3 : runCoins >= Math.floor(currentLevel.targetCoins * 0.5) ? 2 : 1;
+  const prevStars = save.starsByLevel[currentLevel.id] || 0;
+  save.starsByLevel[currentLevel.id] = Math.max(prevStars, earnedStars);
+  save.totalCoins += runCoins + currentLevel.rewardCoins;
+  if (currentLevel.id >= save.unlockedLevel && currentLevel.id < LEVELS.length) {
+    save.unlockedLevel = currentLevel.id + 1;
+  }
+  const finalScore = Math.floor(score);
+  if (finalScore > save.bestScore) save.bestScore = finalScore;
+  persistSave();
+  syncMenuStats();
+
+  document.getElementById('go-kicker').textContent = 'STAGE CLEARED!';
+  document.getElementById('go-title').textContent = `مرحله ${currentLevel.id} تکمیل شد!`;
+  const starsEl = document.getElementById('go-stars');
+  starsEl.textContent = [0, 1, 2].map((i) => (i < earnedStars ? '⭐' : '☆')).join('');
+  starsEl.classList.remove('hidden');
+  document.getElementById('go-score').textContent = finalScore.toLocaleString('en-US');
+  document.getElementById('go-best').textContent = save.bestScore.toLocaleString('en-US');
+  document.getElementById('go-dist').textContent = `${Math.floor(distance)}m`;
+  document.getElementById('go-coins').textContent = `${runCoins} (+${currentLevel.rewardCoins})`;
+
+  const nextBtn = document.getElementById('btn-next-level');
+  nextBtn.classList.toggle('hidden', currentLevel.id >= LEVELS.length);
+  touchControls.classList.add('hidden');
+  gameoverOverlay.classList.remove('hidden');
+}
+
+function triggerHit(impactPos, fatal = false) {
+  if (invulnTimer > 0) return;
+  if (activeBoardTimer > 0) {
+    activeBoardTimer = 0;
+    hoverboardGroup.visible = false;
+    invulnTimer = 1.4;
+    shakeTimer = 0.28;
+    // Hoverboard blast pushes the villain back into the mist!
+    chaserAlertTimer = 0;
+    slowdownTimer = 0;
+    chaserTargetZ = 14;
+    hitFlash.classList.add('active');
+    setTimeout(() => hitFlash.classList.remove('active'), 180);
+    spawnBurst(impactPos || new THREE.Vector3(playerX, playerY + 0.6, 0), 0x48e5ff, 20, 10);
+    sfx.boardBreak();
+    showToast('هاوربورد نجاتت داد!');
+    return;
+  }
+
+  // Subway Surfers stumble mechanic: first non-fatal bump slows Nikan & brings villain right behind!
+  if (!fatal && chaserAlertTimer <= 0) {
+    chaserAlertTimer = 8.5;
+    slowdownTimer = 1.25;
+    invulnTimer = 0.95;
+    shakeTimer = 0.3;
+    chaserX = playerX;
+    chaserZ = Math.min(chaserZ, 5.2);
+    chaserTargetZ = 2.05;
+    chaserRoot.visible = chaserReady;
+    hitFlash.classList.add('active');
+    setTimeout(() => hitFlash.classList.remove('active'), 200);
+    spawnBurst(impactPos || new THREE.Vector3(playerX, playerY + 0.8, 0), 0xff4f6d, 14, 8);
+    sfx.boardBreak();
+    showToast('سرعتت کم شد! سریع فرار کن ⚔️');
+    return;
+  }
+
+  // Caught by villain or fatal crash!
+  chaserZ = 1.55;
+  chaserX = playerX;
+  chaserRoot.position.set(chaserX, 0, chaserZ);
+  chaserRoot.visible = chaserReady;
+
+  state = 'gameover';
+  shakeTimer = 0.4;
+  hitFlash.classList.add('active');
+  setTimeout(() => hitFlash.classList.remove('active'), 240);
+  spawnBurst(new THREE.Vector3(playerX, playerY + 0.9, 0), 0xff7e57, 22, 10);
+  sfx.crash();
+  if (isRigged && animActions.walk) playAnim('walk', 0.4, 0.25);
+
+  const finalScore = Math.floor(score);
+  save.totalCoins += runCoins;
+  const isNewRecord = finalScore > save.bestScore;
+  if (isNewRecord) save.bestScore = finalScore;
+  persistSave();
+  syncMenuStats();
+
+  document.getElementById('go-kicker').textContent = fatal ? 'CRASHED' : 'CAUGHT BY CHASER';
+  document.getElementById('go-title').textContent = isNewRecord ? 'رکورد جدید! 🎉' : fatal ? 'برخورد شدید!' : 'شکارچی بهت رسید! ⚔️';
+  document.getElementById('go-stars').classList.add('hidden');
+  document.getElementById('btn-next-level').classList.add('hidden');
+  document.getElementById('go-score').textContent = finalScore.toLocaleString('en-US');
+  document.getElementById('go-best').textContent = save.bestScore.toLocaleString('en-US');
+  document.getElementById('go-dist').textContent = `${Math.floor(distance)}m`;
+  document.getElementById('go-coins').textContent = runCoins.toLocaleString('en-US');
+
+  touchControls.classList.add('hidden');
+  gameoverOverlay.classList.remove('hidden');
+}
+
+function togglePause() {
+  if (state === 'playing') {
+    state = 'paused';
+    pauseOverlay.classList.remove('hidden');
+    touchControls.classList.add('hidden');
+  } else if (state === 'paused') {
+    state = 'playing';
+    pauseOverlay.classList.add('hidden');
+    touchControls.classList.toggle('hidden', !save.showTouchPad);
+  }
+}
+
+function enterPhotoMode() {
+  if (state === 'photo') return exitPhotoMode();
+  prevState = state;
+  state = 'photo';
+  hud.classList.add('hidden');
+  menuOverlay.classList.add('hidden');
+  pauseOverlay.classList.add('hidden');
+  touchControls.classList.add('hidden');
+  settingsDrawer.classList.add('hidden');
+  photoBar.classList.remove('hidden');
+  orbit.target.set(playerX, playerY + 0.95, 0);
+  orbit.enabled = true;
+}
+
+function exitPhotoMode() {
+  orbit.enabled = false;
+  photoBar.classList.add('hidden');
+  state = prevState === 'playing' ? 'playing' : 'menu';
+  if (state === 'playing') {
+    hud.classList.remove('hidden');
+    touchControls.classList.toggle('hidden', !save.showTouchPad);
+  } else {
+    menuOverlay.classList.remove('hidden');
+  }
+}
+
+function returnToMenu() {
+  state = 'menu';
+  clearEntities();
+  finishArch.visible = false;
+  laneIdx = 1;
+  playerX = 0;
+  playerY = 0;
+  groundY = 0;
+  isSliding = false;
+  hoverboardGroup.visible = false;
+  orbit.enabled = false;
+  hud.classList.add('hidden');
+  pauseOverlay.classList.add('hidden');
+  gameoverOverlay.classList.add('hidden');
+  touchControls.classList.add('hidden');
+  menuOverlay.classList.remove('hidden');
+  syncMenuStats();
+  if (isRigged && animActions.walk) playAnim('walk', 0.92, 0.25);
+}
+
+/* ---------- HUD Sync ---------- */
+function updateHUD() {
+  hudScore.textContent = String(Math.floor(score)).padStart(5, '0');
+  hudCoins.textContent = runCoins;
+  if (comboTimer > 0 && multiplier > 1) {
+    hudCombo.classList.remove('hidden');
+    hudMultiplier.textContent = multiplier;
+  } else {
+    hudCombo.classList.add('hidden');
+  }
+  if (runMode === 'stage') {
+    const pct = Math.min(100, (distance / currentLevel.targetDistance) * 100);
+    hudStageFill.style.width = `${pct.toFixed(1)}%`;
+    hudDistGoal.textContent = `${Math.floor(distance)} / ${currentLevel.targetDistance}m`;
+  }
+  const chips = [];
+  if (chaserAlertTimer > 0) chips.push(`<span class="pu-chip" style="border-color:#ff4f6d;color:#ff8ea3">⚔️ تعقیب ${Math.ceil(chaserAlertTimer)}s</span>`);
+  if (activeBoardTimer > 0) chips.push(`<span class="pu-chip">🛹 ${Math.ceil(activeBoardTimer)}s</span>`);
+  if (magnetTimer > 0) chips.push(`<span class="pu-chip">🧲 ${Math.ceil(magnetTimer)}s</span>`);
+  if (sneakerTimer > 0) chips.push(`<span class="pu-chip">👟 ${Math.ceil(sneakerTimer)}s</span>`);
+  powerupStrip.innerHTML = chips.join('');
+  speedLines.style.opacity = state === 'playing' ? Math.max(0, Math.min(0.6, (speed - 28) / 18)).toFixed(2) : '0';
+}
+
+/* ---------- Main Loop ---------- */
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  updateMood(dt);
+  if (mixer && state !== 'paused' && state !== 'photo') mixer.update(dt);
+  if (chaserMixer && state !== 'paused' && state !== 'photo') chaserMixer.update(dt);
+
+  const envMove = state === 'playing' ? speed * dt : state === 'menu' ? 4.2 * dt : 0;
+  for (const ch of chunks) {
+    ch.position.z += envMove;
+    if (ch.position.z > CHUNK_LEN * 1.3) ch.position.z -= CHUNK_LEN * CHUNK_COUNT;
+  }
+
+  // Particles
+  const rPos = rainLayer.pts.geometry.attributes.position;
+  for (let i = 0; i < rPos.count; i++) {
+    let y = rPos.getY(i) - 18 * dt;
+    let z = rPos.getZ(i) + envMove * 1.1;
+    if (y < 0) y += rainLayer.spreadY;
+    if (z > 14) z -= rainLayer.spreadZ;
+    rPos.setY(i, y);
+    rPos.setZ(i, z);
+  }
+  rPos.needsUpdate = true;
+
+  const pPos = petalLayer.pts.geometry.attributes.position;
+  for (let i = 0; i < pPos.count; i++) {
+    let x = pPos.getX(i) + Math.sin(now * 0.001 + i) * 0.9 * dt;
+    let y = pPos.getY(i) - 1.5 * dt;
+    let z = pPos.getZ(i) + envMove * 0.85;
+    if (y < 0.2) y += petalLayer.spreadY;
+    if (z > 14) z -= petalLayer.spreadZ;
+    pPos.setX(i, x);
+    pPos.setY(i, y);
+    pPos.setZ(i, z);
+  }
+  pPos.needsUpdate = true;
+
+  // Burst FX
+  for (let i = bursts.length - 1; i >= 0; i--) {
+    const b = bursts[i];
+    b.life -= dt;
+    b.mat.opacity = Math.max(0, b.life / 0.5);
+    b.items.forEach((it) => {
+      it.v.y -= 18 * dt;
+      it.m.position.addScaledVector(it.v, dt);
+      it.m.rotation.x += 5 * dt;
+    });
+    if (b.life <= 0) {
+      b.items.forEach((it) => scene.remove(it.m));
+      b.mat.dispose();
+      bursts.splice(i, 1);
+    }
+  }
+
+  if (state === 'playing') {
+    const maxSpd = runMode === 'stage' ? currentLevel.maxSpeed : 42;
+    const baseSpd = runMode === 'stage' ? currentLevel.baseSpeed : 19;
+    const normalSpd = Math.min(maxSpd, baseSpd + distance * 0.02);
+    if (slowdownTimer > 0) {
+      slowdownTimer -= dt;
+      speed = Math.max(12.5, normalSpd * 0.62);
+    } else {
+      speed += (normalSpd - speed) * (1 - Math.exp(-dt * 3.5));
+    }
+    distance += speed * dt;
+    score += speed * dt * 1.6 * multiplier;
+
+    // Villain chase dynamics: closes in when Nikan slows/stumbles, drops back as speed recovers!
+    if (chaserAlertTimer > 0) {
+      chaserAlertTimer -= dt;
+      // Gently drift back from 2.05m to 3.4m as Nikan accelerates cleanly
+      chaserTargetZ = slowdownTimer > 0 ? 1.95 : 2.15 + Math.max(0, (8.5 - chaserAlertTimer) * 0.16);
+    } else {
+      chaserTargetZ = 14.5;
+    }
+    chaserZ += (chaserTargetZ - chaserZ) * (1 - Math.exp(-dt * (slowdownTimer > 0 ? 5.2 : 2.2)));
+    chaserX += (playerX - chaserX) * (1 - Math.exp(-dt * 6.5));
+    chaserRoot.position.set(chaserX, groundY > 0 ? groundY * 0.35 : 0, chaserZ);
+    chaserAnchor.rotation.z = -(playerX - chaserX) * 0.08;
+    chaserRoot.visible = chaserReady && chaserZ < 12.2;
+    if (chaserAction) {
+      chaserAction.timeScale = slowdownTimer > 0 ? 1.28 : 1.05;
+    }
+
+    // Stage finish gate approaching
+    if (runMode === 'stage') {
+      const rem = currentLevel.targetDistance - distance;
+      if (rem < 95 && rem > -10) {
+        finishArch.visible = true;
+        finishArch.position.z = -rem;
+      }
+      if (rem <= 0) {
+        finishStage();
+      }
+    }
+
+    if (comboTimer > 0) {
+      comboTimer -= dt;
+      if (comboTimer <= 0) multiplier = 1;
+    }
+    if (invulnTimer > 0) invulnTimer -= dt;
+    if (activeBoardTimer > 0) {
+      activeBoardTimer -= dt;
+      if (activeBoardTimer <= 0) {
+        hoverboardGroup.visible = false;
+        showToast('زمان هاوربورد تموم شد');
+      }
+    }
+    if (magnetTimer > 0) magnetTimer -= dt;
+    if (sneakerTimer > 0) sneakerTimer -= dt;
+
+    const targetX = LANES[laneIdx];
+    const dx = targetX - playerX;
+    playerX += dx * (1 - Math.exp(-dt * 16));
+
+    if (isSliding) {
+      slideTimer -= dt;
+      if (slideTimer <= 0) isSliding = false;
+    }
+
+    groundY = 0;
+    for (let i = obstacles.length - 1; i >= 0; i--) {
+      const o = obstacles[i];
+      o.position.z += speed * dt;
+      const d = o.userData;
+      const inX = Math.abs(playerX - o.position.x) < d.halfW + 0.28;
+      if (d.type === 'ramp' && inX) {
+        const localZ = -o.position.z;
+        if (localZ >= -d.rampStartZ && localZ <= -d.rampEndZ) {
+          groundY = Math.max(groundY, ((localZ + d.rampStartZ) / (d.rampStartZ - d.rampEndZ)) * d.height);
+        } else if (localZ > -d.rampEndZ && localZ <= -d.bodyEndZ) {
+          groundY = Math.max(groundY, d.height);
+        }
+      } else if (d.type === 'tram' && inX) {
+        if (Math.abs(o.position.z) < d.halfD + 0.35 && playerY >= d.height - 0.55) {
+          groundY = Math.max(groundY, d.height);
+        }
+      }
+      if (o.position.z > 16) { scene.remove(o); obstacles.splice(i, 1); }
+    }
+
+    playerVelY += GRAVITY * dt;
+    playerY += playerVelY * dt;
+    if (playerY <= groundY) {
+      playerY = groundY;
+      playerVelY = 0;
+      if (jumpBuffer > 0) { jumpBuffer = 0; doJump(); }
+    } else if (jumpBuffer > 0) {
+      jumpBuffer -= dt;
+    }
+
+    const playerH = isSliding ? 0.78 : 1.6;
+    for (const o of obstacles) {
+      const d = o.userData;
+      if (d.type === 'ramp') continue;
+      if (Math.abs(playerX - o.position.x) >= d.halfW + 0.14 || Math.abs(o.position.z) >= d.halfD + 0.22) continue;
+      if (d.type === 'low' && playerY < d.height - 0.18) triggerHit(o.position.clone().setY(0.8), false);
+      else if (d.type === 'high' && playerY + playerH > d.minY + 0.08 && playerY < d.maxY) triggerHit(o.position.clone().setY(1.6), false);
+      else if (d.type === 'tram' && playerY < d.height - 0.55) triggerHit(new THREE.Vector3(playerX, playerY + 0.8, 0), false);
+    }
+
+    for (let i = coins.length - 1; i >= 0; i--) {
+      const c = coins[i];
+      c.position.z += speed * dt;
+      c.rotation.y += 3.2 * dt;
+      c.position.y = c.userData.baseY + Math.sin(now * 0.004 + c.userData.phase) * 0.12;
+      if (magnetTimer > 0 && c.position.z > -11 && c.position.z < 3) {
+        c.position.x += (playerX - c.position.x) * (1 - Math.exp(-dt * 12));
+        c.position.y += (playerY + 0.9 - c.position.y) * (1 - Math.exp(-dt * 12));
+      }
+      if (Math.hypot(c.position.x - playerX, c.position.y - (playerY + 0.85), c.position.z) < 1.15) {
+        runCoins += 1;
+        comboTimer = 2.6;
+        multiplier = Math.min(8, 1 + Math.floor(runCoins / 15));
+        score += 25 * multiplier;
+        sfx.coin(multiplier);
+        spawnBurst(c.position, 0xffd15c, 7, 5);
+        scene.remove(c);
+        coins.splice(i, 1);
+        continue;
+      }
+      if (c.position.z > 10) { scene.remove(c); coins.splice(i, 1); }
+    }
+
+    for (let i = powerups.length - 1; i >= 0; i--) {
+      const p = powerups[i];
+      p.position.z += speed * dt;
+      p.rotation.y += 2.6 * dt;
+      if (Math.hypot(p.position.x - playerX, p.position.y - (playerY + 0.9), p.position.z) < 1.35) {
+        if (p.userData.id === 'magnet') magnetTimer = 8;
+        if (p.userData.id === 'sneakers') sneakerTimer = 8;
+        if (p.userData.id === 'board') { boardsOwned += 1; boardCountEl.textContent = boardsOwned; }
+        sfx.powerup();
+        spawnBurst(p.position, p.userData.color, 14, 7);
+        showToast(`${p.userData.label} گرفتی!`);
+        scene.remove(p);
+        powerups.splice(i, 1);
+        continue;
+      }
+      if (p.position.z > 10) { scene.remove(p); powerups.splice(i, 1); }
+    }
+
+    spawnCursorZ += speed * dt;
+    const stopSpawning = runMode === 'stage' && (currentLevel.targetDistance - distance) < 95;
+    while (spawnCursorZ > -106 && !stopSpawning) spawnCursorZ -= spawnPattern(spawnCursorZ);
+
+    // Character transforms & synced rigged animation speed
+    playerRoot.position.set(playerX, playerY, 0);
+    const baseRotY = save.flip180 ? 0 : Math.PI;
+    characterAnchor.rotation.y = baseRotY - dx * 0.14;
+    characterAnchor.rotation.z = -dx * 0.12;
+    if (isSliding) {
+      characterAnchor.rotation.x = -0.35;
+      characterAnchor.scale.set(1.04, 0.62, 1.04);
+    } else if (playerY > groundY + 0.14) {
+      characterAnchor.rotation.x = 0.16;
+      characterAnchor.scale.set(0.97, 1.04, 0.97);
+    } else {
+      characterAnchor.rotation.x = 0;
+      characterAnchor.scale.set(1, 1, 1);
+    }
+    if (isRigged && animActions.run && activeAction === animActions.run) {
+      animActions.run.timeScale = 0.92 + ((speed - 17) / 25) * 0.55;
+    }
+
+    shadowMesh.position.set(playerX, groundY + 0.03, 0);
+    shadowMesh.scale.setScalar(Math.max(0.45, 1 - (playerY - groundY) * 0.14));
+    playerRoot.visible = invulnTimer > 0 ? Math.floor(now / 70) % 2 === 0 : true;
+    updateHUD();
+  } else if (state === 'menu') {
+    chaserRoot.visible = false;
+    playerRoot.visible = true;
+    playerRoot.position.set(0, 0, 0);
+    shadowMesh.position.set(0, 0.03, 0);
+    shadowMesh.scale.setScalar(1);
+    characterAnchor.rotation.set(0, (save.flip180 ? 0 : Math.PI) + Math.sin(now * 0.0005) * 0.25, 0);
+    characterAnchor.scale.set(1, 1, 1);
+  } else if (state === 'photo') {
+    orbit.update();
+  }
+
+  playerSpot.position.set(playerX, playerY + 3.0, 2.2);
+
+  if (state !== 'photo') {
+    let targetCamX = playerX * 0.62;
+    let targetCamY = playerY + 3.9;
+    let targetCamZ = 8.2;
+    let targetLookY = playerY + 1.35;
+    let targetFov = 58 + (state === 'playing' ? ((speed - 17) / 25) * 10 : 0);
+
+    if (state === 'menu') {
+      targetCamX = Math.sin(now * 0.00042) * 1.15;
+      targetCamY = 2.25;
+      targetCamZ = 5.4;
+      targetLookY = 1.25;
+      targetFov = 48;
+    } else if (save.cameraMode === 'close') {
+      targetCamY = playerY + 3.0;
+      targetCamZ = 6.4;
+    } else if (save.cameraMode === 'high') {
+      targetCamY = playerY + 5.6;
+      targetCamZ = 9.6;
+    }
+
+    if (shakeTimer > 0) {
+      shakeTimer -= dt;
+      targetCamX += (Math.random() - 0.5) * 0.4;
+      targetCamY += (Math.random() - 0.5) * 0.25;
+    }
+
+    const ca = 1 - Math.exp(-dt * 8);
+    camera.position.x += (targetCamX - camera.position.x) * ca;
+    camera.position.y += (targetCamY - camera.position.y) * ca;
+    camera.position.z += (targetCamZ - camera.position.z) * ca;
+    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
+    camera.updateProjectionMatrix();
+    camera.lookAt(playerX * 0.45, targetLookY, -7);
+  }
+
+  renderer.render(scene, camera);
+}
+
+/* ---------- Events ---------- */
+document.querySelectorAll('[data-mood]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    save.moodMode = btn.dataset.mood;
+    persistSave();
+    document.querySelectorAll('[data-mood]').forEach((el) => el.classList.toggle('active', el.dataset.mood === save.moodMode));
+  });
+});
+document.querySelectorAll('[data-cam]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    save.cameraMode = btn.dataset.cam;
+    persistSave();
+    document.querySelectorAll('[data-cam]').forEach((el) => el.classList.toggle('active', el === btn));
+  });
+});
+
+document.getElementById('btn-play').addEventListener('click', () => startRun('stage'));
+document.getElementById('btn-endless').addEventListener('click', () => startRun('endless'));
+document.getElementById('btn-retry').addEventListener('click', () => startRun(runMode));
+document.getElementById('btn-next-level').addEventListener('click', () => {
+  const next = LEVELS.find((x) => x.id === currentLevel.id + 1);
+  if (next) currentLevel = next;
+  startRun('stage');
+});
+document.getElementById('btn-pause-restart').addEventListener('click', () => startRun(runMode));
+document.getElementById('btn-resume').addEventListener('click', togglePause);
+document.getElementById('btn-pause').addEventListener('click', togglePause);
+document.getElementById('btn-pause-menu').addEventListener('click', returnToMenu);
+document.getElementById('btn-go-menu').addEventListener('click', returnToMenu);
+document.getElementById('btn-photo').addEventListener('click', enterPhotoMode);
+document.getElementById('btn-menu-photo').addEventListener('click', enterPhotoMode);
+document.getElementById('btn-exit-photo').addEventListener('click', exitPhotoMode);
+document.getElementById('btn-board').addEventListener('click', activateBoard);
+
+document.getElementById('btn-open-levels').addEventListener('click', () => {
+  renderLevelsGrid();
+  levelsOverlay.classList.remove('hidden');
+});
+document.getElementById('btn-close-levels').addEventListener('click', () => levelsOverlay.classList.add('hidden'));
+
+document.getElementById('btn-open-chars').addEventListener('click', () => {
+  renderCharsGrid();
+  charsOverlay.classList.remove('hidden');
+});
+document.getElementById('btn-close-chars').addEventListener('click', () => charsOverlay.classList.add('hidden'));
+
+document.getElementById('btn-snap').addEventListener('click', () => {
+  renderer.render(scene, camera);
+  const a = document.createElement('a');
+  a.download = `nikan-run-${Date.now()}.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
+  showToast('عکس ذخیره شد!');
+});
+
+document.getElementById('btn-settings').addEventListener('click', () => settingsDrawer.classList.toggle('hidden'));
+document.getElementById('btn-close-settings').addEventListener('click', () => settingsDrawer.classList.add('hidden'));
+
+function bindSwitch(id, initial, onChange) {
+  const el = document.getElementById(id);
+  let val = initial;
+  el.classList.toggle('on', val);
+  el.setAttribute('aria-checked', String(val));
+  el.addEventListener('click', () => {
+    val = !val;
+    el.classList.toggle('on', val);
+    el.setAttribute('aria-checked', String(val));
+    onChange(val);
+    persistSave();
+  });
+}
+bindSwitch('toggle-audio', save.audioEnabled, (v) => { save.audioEnabled = v; sfx.enabled = v; });
+bindSwitch('toggle-facing', save.flip180, (v) => { save.flip180 = v; });
+bindSwitch('toggle-pad', save.showTouchPad, (v) => {
+  save.showTouchPad = v;
+  if (state === 'playing') touchControls.classList.toggle('hidden', !v);
+});
+
+document.querySelectorAll('.pad-btn').forEach((btn) => {
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sfx.unlock();
+    const a = btn.dataset.act;
+    if (a === 'left') moveLane(-1);
+    if (a === 'right') moveLane(1);
+    if (a === 'up') doJump();
+    if (a === 'down') doSlide();
+  });
+});
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
+  if (k === 'escape') {
+    if (state === 'photo') exitPhotoMode();
+    else if (state === 'playing' || state === 'paused') togglePause();
+    return;
+  }
+  if (k === 'p') return enterPhotoMode();
+  if ((k === 'enter' || k === ' ') && (state === 'menu' || state === 'gameover')) return startRun(runMode);
+  if (state !== 'playing') return;
+  if (k === 'a' || k === 'arrowleft') moveLane(-1);
+  if (k === 'd' || k === 'arrowright') moveLane(1);
+  if (k === 'w' || k === 'arrowup' || k === ' ') doJump();
+  if (k === 's' || k === 'arrowdown') doSlide();
+  if (k === 'h') activateBoard();
+});
+
+let touchStartX = 0, touchStartY = 0, lastTapTime = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  if (state !== 'playing') return;
+  sfx.unlock();
+  touchStartX = e.clientX;
+  touchStartY = e.clientY;
+  const now = performance.now();
+  if (now - lastTapTime < 260) activateBoard();
+  lastTapTime = now;
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (state !== 'playing') return;
+  const dx = e.clientX - touchStartX;
+  const dy = e.clientY - touchStartY;
+  if (Math.hypot(dx, dy) < 24) return;
+  if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
+  else if (dy < 0) doJump();
+  else doSlide();
+});
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------- Offline-First PWA Service Worker Registration ---------- */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      pwaStatusText.textContent = reg.active ? 'آماده اجرا آفلاین ✓' : 'ذخیره فایل‌های آفلاین...';
+      pwaBadge.classList.toggle('ready', !!reg.active);
+      reg.addEventListener('updatefound', () => {
+        const sw = reg.installing;
+        if (!sw) return;
+        sw.addEventListener('statechange', () => {
+          if (sw.state === 'activated') {
+            pwaStatusText.textContent = 'آماده اجرا آفلاین ✓';
+            pwaBadge.classList.add('ready');
+          }
+        });
+      });
+    }).catch(() => {
+      pwaStatusText.textContent = 'حالت آنلاین';
+    });
+  });
+}
+
+/* ---------- Boot ---------- */
+loadCharacter();
+loadChaser();
+requestAnimationFrame(animate);
