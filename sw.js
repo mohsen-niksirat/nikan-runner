@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-v3';
+const CACHE_VERSION = 'nikan-run-v4';
 
 const CORE_ASSETS = [
   './',
@@ -9,6 +9,8 @@ const CORE_ASSETS = [
   './src/game.js',
   './assets/nikan_run.glb',
   './assets/nikan_walk.glb',
+  './assets/nikan_jump.glb',
+  './assets/nikan_slide.glb',
   './assets/chaser_model.glb',
   './assets/chaser_run.glb',
   './vendor/three/three.module.js',

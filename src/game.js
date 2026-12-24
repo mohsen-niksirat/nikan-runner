@@ -997,27 +997,47 @@ function loadCharacter() {
         rigStatusEl.textContent = 'مدل ریگ‌شده متصل شد (دویدن ✓)';
       }
 
-      // Now attach Walking animation clip from nikan_walk.glb (same 52-joint rig!)
-      if (activeChar.modelWalk && isRigged) {
-        loadingStatus.textContent = 'اتصال انیمیشن راه رفتن...';
-        loader.load(
-          activeChar.modelWalk,
-          (walkGltf) => {
-            if (walkGltf.animations && walkGltf.animations.length > 0) {
-              animActions.walk = mixer.clipAction(walkGltf.animations[0]);
-              animActions.walk.enabled = false;
-              if (state === 'menu') playAnim('walk', 0.92, 0.2);
-              rigStatusEl.textContent = 'ریگ ۵۲ مفضلی متصل شد (راه رفتن + دویدن ✓)';
-            }
-            loadingBar.style.width = '100%';
-            setTimeout(() => loadingScreen.classList.add('done'), 220);
-          },
-          undefined,
-          () => {
+      // Attach extra 52-joint animation clips (Walk, Jump, Slide) to the same AnimationMixer!
+      const extraClips = [
+        { key: 'walk', url: activeChar.modelWalk, once: false },
+        { key: 'jump', url: activeChar.modelJump, once: true },
+        { key: 'slide', url: activeChar.modelSlide, once: true },
+      ].filter((c) => !!c.url);
+
+      if (extraClips.length > 0 && isRigged) {
+        loadingStatus.textContent = 'اتصال انیمیشن‌های راه رفتن، پرش و سر خوردن...';
+        let done = 0;
+        const finishLoad = () => {
+          done += 1;
+          loadingBar.style.width = `${68 + Math.round((done / extraClips.length) * 32)}%`;
+          if (done >= extraClips.length) {
+            const loadedKeys = Object.keys(animActions).length;
+            rigStatusEl.textContent = `ریگ ۵۲ مفضلی متصل شد (${loadedKeys} انیمیشن واقعی ✓)`;
+            if (state === 'menu' && animActions.walk) playAnim('walk', 0.92, 0.2);
             loadingBar.style.width = '100%';
             setTimeout(() => loadingScreen.classList.add('done'), 220);
           }
-        );
+        };
+
+        extraClips.forEach((entry) => {
+          loader.load(
+            entry.url,
+            (clipGltf) => {
+              if (clipGltf.animations && clipGltf.animations.length > 0) {
+                const action = mixer.clipAction(clipGltf.animations[0]);
+                action.enabled = false;
+                if (entry.once) {
+                  action.setLoop(THREE.LoopOnce, 1);
+                  action.clampWhenFinished = true;
+                }
+                animActions[entry.key] = action;
+              }
+              finishLoad();
+            },
+            undefined,
+            finishLoad
+          );
+        });
       } else {
         loadingBar.style.width = '100%';
         setTimeout(() => loadingScreen.classList.add('done'), 220);
@@ -1388,6 +1408,7 @@ function doJump() {
     slideTimer = 0;
     playerVelY = sneakerTimer > 0 ? SUPER_JUMP_VEL : JUMP_VEL;
     sfx.jump();
+    if (isRigged && animActions.jump) playAnim('jump', 1.25, 0.08);
   } else {
     jumpBuffer = 0.16;
   }
@@ -1397,8 +1418,9 @@ function doSlide() {
   if (state !== 'playing') return;
   if (playerY > groundY + 0.25) playerVelY = Math.min(playerVelY, -28);
   isSliding = true;
-  slideTimer = 0.58;
+  slideTimer = 0.62;
   sfx.slide();
+  if (isRigged && animActions.slide) playAnim('slide', 1.18, 0.08);
 }
 
 function activateBoard() {
@@ -1779,7 +1801,10 @@ function animate(now) {
 
     if (isSliding) {
       slideTimer -= dt;
-      if (slideTimer <= 0) isSliding = false;
+      if (slideTimer <= 0) {
+        isSliding = false;
+        if (isRigged && playerY <= groundY + 0.08) playAnim('run', 1.0, 0.14);
+      }
     }
 
     groundY = 0;
@@ -1806,8 +1831,10 @@ function animate(now) {
     playerVelY += GRAVITY * dt;
     playerY += playerVelY * dt;
     if (playerY <= groundY) {
+      const landed = playerVelY < -6 && !isSliding;
       playerY = groundY;
       playerVelY = 0;
+      if (landed && isRigged) playAnim('run', 1.0, 0.14);
       if (jumpBuffer > 0) { jumpBuffer = 0; doJump(); }
     } else if (jumpBuffer > 0) {
       jumpBuffer -= dt;
@@ -1873,10 +1900,10 @@ function animate(now) {
     const baseRotY = save.flip180 ? 0 : Math.PI;
     characterAnchor.rotation.y = baseRotY - dx * 0.14;
     characterAnchor.rotation.z = -dx * 0.12;
-    if (isSliding) {
+    if (isSliding && !animActions.slide) {
       characterAnchor.rotation.x = -0.35;
       characterAnchor.scale.set(1.04, 0.62, 1.04);
-    } else if (playerY > groundY + 0.14) {
+    } else if (playerY > groundY + 0.14 && !animActions.jump) {
       characterAnchor.rotation.x = 0.16;
       characterAnchor.scale.set(0.97, 1.04, 0.97);
     } else {

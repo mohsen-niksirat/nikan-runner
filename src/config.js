@@ -13,6 +13,8 @@ export const CHARACTER_ROSTER = [
     unlockHint: 'فعال از ابتدا',
     modelRun: './assets/nikan_run.glb',
     modelWalk: './assets/nikan_walk.glb',
+    modelJump: './assets/nikan_jump.glb',
+    modelSlide: './assets/nikan_slide.glb',
     targetHeight: 1.72,
     flip180: false,
     badge: 'فعال',
