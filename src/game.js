@@ -1184,9 +1184,51 @@ const obstacles = [];
 const coins = [];
 const powerups = [];
 
+/* ---------- Blender-Authored (baku) Prop Templates ---------- */
+let propTramTemplate = null;
+let propBarrierTemplate = null;
+
+function loadProps() {
+  const draco = new DRACOLoader();
+  draco.setDecoderPath('./vendor/draco/');
+  const loader = new GLTFLoader();
+  loader.setDRACOLoader(draco);
+
+  loader.load('./assets/prop_tram.glb', (gltf) => {
+    const model = gltf.scene;
+    model.traverse((obj) => {
+      if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+    });
+    const box = new THREE.Box3().setFromObject(model);
+    model.position.y -= box.min.y;
+    propTramTemplate = model;
+  });
+
+  loader.load('./assets/prop_barrier.glb', (gltf) => {
+    const model = gltf.scene;
+    model.traverse((obj) => {
+      if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+    });
+    const box = new THREE.Box3().setFromObject(model);
+    model.position.y -= box.min.y;
+    propBarrierTemplate = model;
+  });
+}
+
 function makeLowBarrier() {
   const g = new THREE.Group();
-  // Metal A-frame legs
+  if (propBarrierTemplate) {
+    g.add(propBarrierTemplate.clone(true));
+    for (const sx of [-0.88, 0.88]) {
+      const halo = new THREE.Sprite(mats.lampGlow);
+      halo.position.set(sx, 0.98, 0);
+      halo.scale.set(0.95, 0.95, 1);
+      g.add(halo);
+    }
+    g.userData = { type: 'low', halfW: 0.98, height: 0.98, halfD: 0.28 };
+    return g;
+  }
+  // Metal A-frame legs (fallback before GLB finishes loading)
   for (const sx of [-0.9, 0.9]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.92, 0.56), mats.steel);
     leg.position.set(sx, 0.46, 0);
@@ -1237,6 +1279,22 @@ function makeOverheadGate() {
 
 function makeCyberTram() {
   const g = new THREE.Group();
+  if (propTramTemplate) {
+    g.add(propTramTemplate.clone(true));
+    const len = 8.8;
+    for (const sx of [-0.66, 0.66]) {
+      const halo = new THREE.Sprite(mats.lampGlow);
+      halo.position.set(sx, 0.82, len * 0.5 + 0.52);
+      halo.scale.set(1.9, 1.9, 1);
+      g.add(halo);
+    }
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 6.2), mats.headlightPool);
+    beam.rotation.x = -Math.PI / 2;
+    beam.position.set(0, 0.03, len * 0.5 + 3.2);
+    g.add(beam);
+    g.userData = { type: 'tram', halfW: 1.06, height: 2.68, halfD: len * 0.5 + 0.15 };
+    return g;
+  }
   const len = 8.8;
   const h = 2.55;
   // Undercarriage & bogie skirt
@@ -2381,4 +2439,5 @@ if ('serviceWorker' in navigator) {
 /* ---------- Boot ---------- */
 loadCharacter();
 loadChaser();
+loadProps();
 requestAnimationFrame(animate);
