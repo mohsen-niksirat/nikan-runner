@@ -2314,11 +2314,14 @@ function animate(now) {
   if (chaserMixer && state !== 'paused' && state !== 'photo') chaserMixer.update(dt);
 
   // Match menu road scroll speed strictly to natural human walking stride (~1.45 m/s) so feet don't slide!
+  // On menu/photo, center the recycled road symmetrically so orbiting 360° never sees the end of the world!
   const envMove = state === 'playing' ? speed * dt : state === 'menu' ? -1.45 * dt : 0;
+  const maxChunkZ = (state === 'menu' || state === 'photo') ? CHUNK_LEN * 4.5 : CHUNK_LEN * 1.3;
+  const minChunkZ = maxChunkZ - CHUNK_LEN * CHUNK_COUNT;
   for (const ch of chunks) {
     ch.position.z += envMove;
-    if (ch.position.z > CHUNK_LEN * 1.3) ch.position.z -= CHUNK_LEN * CHUNK_COUNT;
-    if (ch.position.z < -CHUNK_LEN * (CHUNK_COUNT - 1.3)) ch.position.z += CHUNK_LEN * CHUNK_COUNT;
+    while (ch.position.z > maxChunkZ) ch.position.z -= CHUNK_LEN * CHUNK_COUNT;
+    while (ch.position.z < minChunkZ) ch.position.z += CHUNK_LEN * CHUNK_COUNT;
   }
 
   // Move overhead SHUTO sky-traffic light trails
