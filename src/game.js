@@ -1701,6 +1701,8 @@ let isSliding = false;
 let slideTimer = 0;
 let invulnTimer = 0;
 let shakeTimer = 0;
+let camSweepTimer = 0;
+let menuPullTime = 0;
 let stumbleRecoilTimer = 0;
 let beatTimer = 0;
 let beatStep = 0;
@@ -2064,6 +2066,7 @@ function startRun(mode = runMode) {
   jetpackGroup.visible = false;
   boardCountEl.textContent = boardsOwned;
   finishArch.visible = false;
+  camSweepTimer = 0.72; // smooth cinematic orbit from front of character -> behind!
 
   // Dramatic opening chase: villain sprints behind Nikan briefly then falls back as speed climbs!
   chaserAlertTimer = 3.2;
@@ -2249,6 +2252,7 @@ function returnToMenu() {
   state = 'menu';
   clearEntities();
   finishArch.visible = false;
+  menuPullTime = 0;
   laneIdx = 1;
   playerX = 0;
   playerY = 0;
@@ -2303,10 +2307,11 @@ function animate(now) {
   if (mixer && state !== 'paused' && state !== 'photo') mixer.update(dt);
   if (chaserMixer && state !== 'paused' && state !== 'photo') chaserMixer.update(dt);
 
-  const envMove = state === 'playing' ? speed * dt : state === 'menu' ? 4.2 * dt : 0;
+  const envMove = state === 'playing' ? speed * dt : state === 'menu' ? -3.4 * dt : 0;
   for (const ch of chunks) {
     ch.position.z += envMove;
     if (ch.position.z > CHUNK_LEN * 1.3) ch.position.z -= CHUNK_LEN * CHUNK_COUNT;
+    if (ch.position.z < -CHUNK_LEN * (CHUNK_COUNT - 1.3)) ch.position.z += CHUNK_LEN * CHUNK_COUNT;
   }
 
   // Move overhead SHUTO sky-traffic light trails
@@ -2692,33 +2697,43 @@ function animate(now) {
     playerRoot.position.set(0, 0, 0);
     shadowMesh.position.set(0, 0.03, 0);
     shadowMesh.scale.setScalar(1);
-    characterAnchor.rotation.set(0, (save.flip180 ? 0 : Math.PI) + Math.sin(now * 0.0005) * 0.25, 0);
+    // Face directly toward the front menu camera as the character walks toward the viewer!
+    characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0);
     characterAnchor.scale.set(1, 1, 1);
+    menuPullTime += dt;
   } else if (state === 'photo') {
     orbit.update();
   }
 
-  playerSpot.position.set(playerX, playerY + 3.0, 2.2);
+  playerSpot.position.set(playerX, playerY + (state === 'menu' ? 2.4 : 3.0), state === 'menu' ? 4.0 : 2.2);
 
   if (state !== 'photo') {
     let targetCamX = playerX * 0.62;
     let targetCamY = playerY + 3.9;
     let targetCamZ = 8.2;
+    let targetLookX = playerX * 0.45;
     let targetLookY = playerY + 1.35;
+    let targetLookZ = -7;
     let targetFov = 58 + (state === 'playing' ? ((speed - 17) / 25) * 10 : 0);
 
     if (state === 'celebrate') {
       targetCamX = playerX + Math.sin(now * 0.0012) * 1.1;
       targetCamY = 1.65;
       targetCamZ = 4.2;
+      targetLookX = playerX;
       targetLookY = 0.95;
+      targetLookZ = 0;
       targetFov = 46;
     } else if (state === 'menu') {
-      targetCamX = Math.sin(now * 0.00042) * 1.15;
-      targetCamY = 2.25;
-      targetCamZ = 5.4;
-      targetLookY = 1.25;
-      targetFov = 48;
+      // Front-facing cinematic pullback: character walks toward camera while camera slowly drifts backward!
+      const pull = Math.min(1, menuPullTime * 0.08);
+      targetCamX = Math.sin(now * 0.00045) * 0.75;
+      targetCamY = 1.62 + pull * 0.48;
+      targetCamZ = 3.6 + pull * 2.8;
+      targetLookX = 0;
+      targetLookY = 1.05;
+      targetLookZ = 0;
+      targetFov = 46;
     } else if (save.cameraMode === 'close') {
       targetCamY = playerY + 3.0;
       targetCamZ = 6.4;
@@ -2733,13 +2748,32 @@ function animate(now) {
       targetCamY += (Math.random() - 0.5) * 0.25;
     }
 
-    const ca = 1 - Math.exp(-dt * 8);
-    camera.position.x += (targetCamX - camera.position.x) * ca;
-    camera.position.y += (targetCamY - camera.position.y) * ca;
-    camera.position.z += (targetCamZ - camera.position.z) * ca;
-    camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
-    camera.updateProjectionMatrix();
-    camera.lookAt(playerX * 0.45, targetLookY, -7);
+    if (camSweepTimer > 0 && state === 'playing') {
+      // Smooth curved arc sweep around the character from front view to behind view!
+      camSweepTimer = Math.max(0, camSweepTimer - dt);
+      const t = 1 - camSweepTimer / 0.72;
+      const ease = t * t * (3 - 2 * t);
+      const arcAngle = ease * Math.PI * 0.5;
+      const sweepX = targetCamX + Math.sin(arcAngle * 2) * 3.2 * (1 - ease);
+      const sweepY = THREE.MathUtils.lerp(2.0, targetCamY, ease);
+      const sweepZ = THREE.MathUtils.lerp(4.6, targetCamZ, ease);
+      camera.position.set(sweepX, sweepY, sweepZ);
+      camera.fov = THREE.MathUtils.lerp(46, targetFov, ease);
+      camera.updateProjectionMatrix();
+      camera.lookAt(
+        THREE.MathUtils.lerp(0, targetLookX, ease),
+        THREE.MathUtils.lerp(1.05, targetLookY, ease),
+        THREE.MathUtils.lerp(0, targetLookZ, ease)
+      );
+    } else {
+      const ca = 1 - Math.exp(-dt * 8);
+      camera.position.x += (targetCamX - camera.position.x) * ca;
+      camera.position.y += (targetCamY - camera.position.y) * ca;
+      camera.position.z += (targetCamZ - camera.position.z) * ca;
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
+      camera.updateProjectionMatrix();
+      camera.lookAt(targetLookX, targetLookY, targetLookZ);
+    }
   }
 
   renderer.render(scene, camera);
