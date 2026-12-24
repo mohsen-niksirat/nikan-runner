@@ -14,9 +14,9 @@ const LANE_WIDTH = 2.65;
 const ROAD_WIDTH = 10.6;
 const CHUNK_LEN = 30;
 const CHUNK_COUNT = 9;
-const GRAVITY = -46;
-const JUMP_VEL = 16.5;
-const SUPER_JUMP_VEL = 22.8;
+const GRAVITY = -58;
+const JUMP_VEL = 12.6;       // crisp ~1.37m max height (clears 0.96m barriers, NOT 2.6m trams!)
+const SUPER_JUMP_VEL = 18.2; // ~2.85m only with Super Sneakers power-up!
 const SAVE_KEY = 'nikan_run_save_v2';
 
 const MOODS = {
@@ -512,11 +512,50 @@ function makeGlowSpriteTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function makeHazardStripeTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1b202d';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#ff6b4a';
+  for (let x = -64; x < 320; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x, 64);
+    ctx.lineTo(x + 24, 64);
+    ctx.lineTo(x + 48, 0);
+    ctx.lineTo(x + 24, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeReflectionStripTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 128, 6, 64, 128, 120);
+  g.addColorStop(0, 'rgba(255,255,255,0.55)');
+  g.addColorStop(0.4, 'rgba(255,255,255,0.18)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 256);
+  return new THREE.CanvasTexture(c);
+}
+
 const asphaltMaps = makeWetAsphaltMaps();
 const facadeSets = [makeFacadeTextures(0), makeFacadeTextures(1), makeFacadeTextures(2)];
 const signTexA = makeHighwaySignTexture('SHUTO EXPRESSWAY  ↑', 'NIKAN DISTRICT · C1');
 const signTexB = makeHighwaySignTexture('EDENFALL BAY  ↗', 'OUTER LOOP · 24H');
 const glowTex = makeGlowSpriteTexture();
+const hazardTex = makeHazardStripeTexture();
+const reflTex = makeReflectionStripTexture();
 
 /* ---------- Materials ---------- */
 const mats = {
@@ -569,7 +608,39 @@ const mats = {
     map: glowTex,
     color: MOODS.dusk.neonA,
     transparent: true,
-    opacity: 0.55,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+  hazard: new THREE.MeshStandardMaterial({
+    map: hazardTex,
+    roughness: 0.42,
+    metalness: 0.35,
+    emissive: new THREE.Color(0xff4a2a),
+    emissiveMap: hazardTex,
+    emissiveIntensity: 0.25,
+  }),
+  reflA: new THREE.MeshBasicMaterial({
+    map: reflTex,
+    color: MOODS.dusk.neonA,
+    transparent: true,
+    opacity: 0.26,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+  reflB: new THREE.MeshBasicMaterial({
+    map: reflTex,
+    color: MOODS.dusk.neonB,
+    transparent: true,
+    opacity: 0.26,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
+  headlightPool: new THREE.MeshBasicMaterial({
+    map: reflTex,
+    color: 0xffd6b0,
+    transparent: true,
+    opacity: 0.34,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }),
@@ -722,8 +793,17 @@ function buildChunk(idx) {
 
     const halo = new THREE.Sprite(mats.lampGlow);
     halo.position.set(side * (ROAD_WIDTH * 0.5 - 0.55), 5.85, lampZ);
-    halo.scale.set(3.2, 3.2, 1);
+    halo.scale.set(4.2, 4.2, 1);
     g.add(halo);
+
+    // Wet-road neon reflection smear beneath every streetlamp (SHUTO wet-asphalt look!)
+    const pool = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 12.5),
+      side < 0 ? mats.reflA : mats.reflB
+    );
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(side * (ROAD_WIDTH * 0.5 - 1.55), 0.02, lampZ);
+    g.add(pool);
 
     // Cherry blossom tree in sleek planter along the boulevard!
     if (idx % 2 === 0 || side > 0) {
@@ -772,6 +852,25 @@ function buildChunk(idx) {
 }
 
 for (let i = 0; i < CHUNK_COUNT; i++) chunks.push(buildChunk(i));
+
+/* ---------- Ambient Flying Sky-Traffic Light Trails (SHUTO Living City) ---------- */
+const skyTrails = [];
+for (let i = 0; i < 16; i++) {
+  const isCyan = i % 2 === 0;
+  const trail = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.14, 7 + Math.random() * 8),
+    isCyan ? mats.neonB : mats.neonA
+  );
+  const side = Math.random() > 0.5 ? 1 : -1;
+  trail.position.set(
+    side * (12 + Math.random() * 24),
+    11 + Math.random() * 22,
+    -Math.random() * 180
+  );
+  trail.userData = { spd: (18 + Math.random() * 26) * (Math.random() > 0.4 ? 1 : -1) };
+  scene.add(trail);
+  skyTrails.push(trail);
+}
 
 /* ---------- Finish Gate Arch (for Stage Mode!) ---------- */
 const finishArch = new THREE.Group();
@@ -935,6 +1034,24 @@ const animActions = {};
 let activeAction = null;
 let isRigged = false;
 
+function stripRootDrift(clip) {
+  // Prevent AI-rigged animation clips from drifting Nikan sideways (e.g. leaning/shifting right during Jump!)
+  clip.tracks.forEach((track) => {
+    if (track.name.endsWith('.position') && /hips|pelvis|root/i.test(track.name)) {
+      const vals = track.values;
+      if (vals.length >= 3) {
+        const baseX = vals[0];
+        const baseZ = vals[2];
+        for (let i = 0; i < vals.length; i += 3) {
+          vals[i] = baseX;
+          vals[i + 2] = baseZ;
+        }
+      }
+    }
+  });
+  return clip;
+}
+
 function playAnim(name, speed = 1, fade = 0.2) {
   if (!isRigged || !animActions[name]) return;
   const next = animActions[name];
@@ -1024,7 +1141,8 @@ function loadCharacter() {
             entry.url,
             (clipGltf) => {
               if (clipGltf.animations && clipGltf.animations.length > 0) {
-                const action = mixer.clipAction(clipGltf.animations[0]);
+                const cleanClip = stripRootDrift(clipGltf.animations[0].clone());
+                const action = mixer.clipAction(cleanClip);
                 action.enabled = false;
                 if (entry.once) {
                   action.setLoop(THREE.LoopOnce, 1);
@@ -1060,56 +1178,113 @@ const powerups = [];
 
 function makeLowBarrier() {
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.88, 0.42), mats.barrierBody);
-  base.position.y = 0.44;
-  base.castShadow = true;
-  g.add(base);
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.14, 0.48), mats.neonA);
-  topBar.position.y = 0.88;
-  g.add(topBar);
-  g.userData = { type: 'low', halfW: 1.0, height: 0.96, halfD: 0.28 };
+  // Metal A-frame legs
+  for (const sx of [-0.9, 0.9]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.92, 0.56), mats.steel);
+    leg.position.set(sx, 0.46, 0);
+    leg.castShadow = true;
+    g.add(leg);
+    // Amber beacon caps
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), mats.neonA);
+    beacon.position.set(sx, 1.0, 0);
+    g.add(beacon);
+    const halo = new THREE.Sprite(mats.lampGlow);
+    halo.position.set(sx, 1.0, 0);
+    halo.scale.set(0.9, 0.9, 1);
+    g.add(halo);
+  }
+  // Striped hazard board
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.48, 0.18), mats.hazard);
+  board.position.y = 0.68;
+  board.castShadow = true;
+  g.add(board);
+  const lowBar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.14, 0.14), mats.steel);
+  lowBar.position.y = 0.28;
+  g.add(lowBar);
+  g.userData = { type: 'low', halfW: 0.98, height: 0.98, halfD: 0.28 };
   return g;
 }
 
 function makeOverheadGate() {
   const g = new THREE.Group();
   for (const s of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.75, 0.24), mats.steel);
-    leg.position.set(s * 1.05, 1.375, 0);
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.9, 0.28), mats.steel);
+    leg.position.set(s * 1.06, 1.45, 0);
+    leg.castShadow = true;
     g.add(leg);
   }
-  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.26, 1.08, 0.36), mats.barrierBody);
-  panel.position.y = 2.02;
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(2.32, 1.06, 0.36), mats.hazard);
+  panel.position.y = 2.1;
   panel.castShadow = true;
   g.add(panel);
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.12, 0.4), mats.neonB);
-  glow.position.y = 1.48;
+  const trimTop = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.1, 0.42), mats.steel);
+  trimTop.position.y = 2.64;
+  g.add(trimTop);
+  const glow = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.12, 0.42), mats.neonB);
+  glow.position.y = 1.54;
   g.add(glow);
-  g.userData = { type: 'high', halfW: 1.02, minY: 1.42, maxY: 2.65, halfD: 0.28 };
+  g.userData = { type: 'high', halfW: 1.02, minY: 1.46, maxY: 2.75, halfD: 0.28 };
   return g;
 }
 
 function makeCyberTram() {
   const g = new THREE.Group();
-  const len = 8.4;
+  const len = 8.8;
   const h = 2.55;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(2.16, h, len), mats.tramBody);
-  body.position.y = h * 0.5 + 0.08;
+  // Undercarriage & bogie skirt
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.34, len - 0.3), mats.steel);
+  chassis.position.y = 0.24;
+  g.add(chassis);
+  for (const wz of [-3.2, -1.8, 1.8, 3.2]) {
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 2.12, 10), mats.roof);
+    wheel.rotation.z = Math.PI / 2;
+    wheel.position.set(0, 0.24, wz);
+    g.add(wheel);
+  }
+  // Main sleek coach body
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.18, h - 0.32, len), mats.tramBody);
+  body.position.y = h * 0.5 + 0.18;
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.78, len - 0.5), mats.tramGlass);
+  // Sloped aerodynamic front nose facing player (+Z)
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(2.14, 1.28, 0.65), mats.tramBody);
+  nose.position.set(0, 0.96, len * 0.5 + 0.18);
+  nose.rotation.x = -0.18;
+  g.add(nose);
+  // Side wrap windshield & passenger windows
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.82, len - 0.4), mats.tramGlass);
   cabin.position.y = h * 0.68;
   g.add(cabin);
-  const roofStrip = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.08, len - 0.6), mats.neonB);
-  roofStrip.position.y = h + 0.12;
-  g.add(roofStrip);
-  for (const sx of [-0.66, 0.66]) {
-    const light = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.16, 0.08), mats.neonA);
-    light.position.set(sx, 0.78, len * 0.5 + 0.02);
-    g.add(light);
+  // Rooftop AC units
+  for (const az of [-2.0, 1.8]) {
+    const ac = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.24, 1.4), mats.steel);
+    ac.position.set(0, h + 0.16, az);
+    g.add(ac);
   }
-  g.userData = { type: 'tram', halfW: 1.06, height: h + 0.12, halfD: len * 0.5 };
+  const roofStrip = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.07, len - 0.6), mats.neonB);
+  roofStrip.position.y = h + 0.09;
+  g.add(roofStrip);
+  // Side accent livery stripe
+  const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(2.22, 0.12, len - 0.2), mats.neonA);
+  sideStripe.position.y = 1.02;
+  g.add(sideStripe);
+  // Headlights + wet asphalt headlight pool glare!
+  for (const sx of [-0.68, 0.68]) {
+    const light = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.1), mats.neonA);
+    light.position.set(sx, 0.84, len * 0.5 + 0.48);
+    g.add(light);
+    const halo = new THREE.Sprite(mats.lampGlow);
+    halo.position.set(sx, 0.84, len * 0.5 + 0.55);
+    halo.scale.set(1.8, 1.8, 1);
+    g.add(halo);
+  }
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 6.2), mats.headlightPool);
+  beam.rotation.x = -Math.PI / 2;
+  beam.position.set(0, 0.03, len * 0.5 + 3.2);
+  g.add(beam);
+
+  g.userData = { type: 'tram', halfW: 1.06, height: h + 0.14, halfD: len * 0.5 + 0.15 };
   return g;
 }
 
@@ -1367,6 +1542,8 @@ function updateMood(dt) {
   mats.road.metalness += (target.roadMetalness - mats.road.metalness) * a;
   lerpColor(mats.neonA.color, target.neonA, a);
   lerpColor(mats.neonB.color, target.neonB, a);
+  lerpColor(mats.reflA.color, target.neonA, a);
+  lerpColor(mats.reflB.color, target.neonB, a);
   lerpColor(mats.treeBloom.color, target.treeColor, a);
   lerpColor(mats.treeBloom.emissive, target.treeColor, a);
   lerpColor(mats.lampGlow.color, target.neonA, a);
@@ -1696,6 +1873,13 @@ function animate(now) {
     if (ch.position.z > CHUNK_LEN * 1.3) ch.position.z -= CHUNK_LEN * CHUNK_COUNT;
   }
 
+  // Move overhead SHUTO sky-traffic light trails
+  for (const tr of skyTrails) {
+    tr.position.z += tr.userData.spd * dt + envMove * 0.2;
+    if (tr.position.z > 24) tr.position.z = -185;
+    if (tr.position.z < -195) tr.position.z = 18;
+  }
+
   // Particles
   const rPos = rainLayer.pts.geometry.attributes.position;
   for (let i = 0; i < rPos.count; i++) {
@@ -1856,10 +2040,14 @@ function animate(now) {
       c.rotation.y += 3.2 * dt;
       c.position.y = c.userData.baseY + Math.sin(now * 0.004 + c.userData.phase) * 0.12;
       if (magnetTimer > 0 && c.position.z > -11 && c.position.z < 3) {
-        c.position.x += (playerX - c.position.x) * (1 - Math.exp(-dt * 12));
-        c.position.y += (playerY + 0.9 - c.position.y) * (1 - Math.exp(-dt * 12));
+        c.position.x += (playerX - c.position.x) * (1 - Math.exp(-dt * 14));
+        c.position.y += (playerY + 0.9 - c.position.y) * (1 - Math.exp(-dt * 14));
       }
-      if (Math.hypot(c.position.x - playerX, c.position.y - (playerY + 0.85), c.position.z) < 1.15) {
+      // Strict per-lane pickup hitbox so coins are ONLY collected when Nikan actually passes through them!
+      const hitX = Math.abs(c.position.x - playerX) < 0.72;
+      const hitZ = Math.abs(c.position.z) < 0.82;
+      const hitY = Math.abs(c.position.y - (playerY + 0.88)) < 0.92;
+      if (hitX && hitZ && hitY) {
         runCoins += 1;
         comboTimer = 2.6;
         multiplier = Math.min(8, 1 + Math.floor(runCoins / 15));
@@ -1877,7 +2065,10 @@ function animate(now) {
       const p = powerups[i];
       p.position.z += speed * dt;
       p.rotation.y += 2.6 * dt;
-      if (Math.hypot(p.position.x - playerX, p.position.y - (playerY + 0.9), p.position.z) < 1.35) {
+      const hitPX = Math.abs(p.position.x - playerX) < 0.82;
+      const hitPZ = Math.abs(p.position.z) < 0.95;
+      const hitPY = Math.abs(p.position.y - (playerY + 0.9)) < 1.05;
+      if (hitPX && hitPZ && hitPY) {
         if (p.userData.id === 'magnet') magnetTimer = 8;
         if (p.userData.id === 'sneakers') sneakerTimer = 8;
         if (p.userData.id === 'board') { boardsOwned += 1; boardCountEl.textContent = boardsOwned; }
@@ -1895,16 +2086,17 @@ function animate(now) {
     const stopSpawning = runMode === 'stage' && (currentLevel.targetDistance - distance) < 95;
     while (spawnCursorZ > -106 && !stopSpawning) spawnCursorZ -= spawnPattern(spawnCursorZ);
 
-    // Character transforms & synced rigged animation speed
+    // Character transforms & synced rigged animation speed (ZERO lateral bias during Jump/Slide!)
     playerRoot.position.set(playerX, playerY, 0);
     const baseRotY = save.flip180 ? 0 : Math.PI;
-    characterAnchor.rotation.y = baseRotY - dx * 0.14;
-    characterAnchor.rotation.z = -dx * 0.12;
+    const isAirborne = playerY > groundY + 0.14;
+    characterAnchor.rotation.y = isAirborne ? baseRotY : baseRotY - dx * 0.11;
+    characterAnchor.rotation.z = isAirborne ? 0 : -dx * 0.08;
     if (isSliding && !animActions.slide) {
       characterAnchor.rotation.x = -0.35;
       characterAnchor.scale.set(1.04, 0.62, 1.04);
-    } else if (playerY > groundY + 0.14 && !animActions.jump) {
-      characterAnchor.rotation.x = 0.16;
+    } else if (isAirborne && !animActions.jump) {
+      characterAnchor.rotation.x = 0.14;
       characterAnchor.scale.set(0.97, 1.04, 0.97);
     } else {
       characterAnchor.rotation.x = 0;
