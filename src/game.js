@@ -152,6 +152,7 @@ const menuOverlay = document.getElementById('menu-overlay');
 const levelsOverlay = document.getElementById('levels-overlay');
 const charsOverlay = document.getElementById('chars-overlay');
 const pauseOverlay = document.getElementById('pause-overlay');
+const exitOverlay = document.getElementById('exit-overlay');
 const gameoverOverlay = document.getElementById('gameover-overlay');
 const settingsDrawer = document.getElementById('settings-drawer');
 const photoBar = document.getElementById('photo-bar');
@@ -2438,6 +2439,60 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+/* ---------- Mobile Back Button Guard & Exit Confirmation ---------- */
+let allowExit = false;
+function pushGuardState() {
+  try {
+    history.pushState({ nikanGuard: true }, '', window.location.href);
+  } catch { /* ignore */ }
+}
+pushGuardState();
+
+document.getElementById('btn-exit-stay').addEventListener('click', () => {
+  exitOverlay.classList.add('hidden');
+  pushGuardState();
+});
+document.getElementById('btn-exit-confirm').addEventListener('click', () => {
+  allowExit = true;
+  exitOverlay.classList.add('hidden');
+  history.back();
+});
+
+window.addEventListener('popstate', () => {
+  if (allowExit) return;
+  if (!settingsDrawer.classList.contains('hidden')) {
+    settingsDrawer.classList.add('hidden');
+    return pushGuardState();
+  }
+  if (!levelsOverlay.classList.contains('hidden')) {
+    levelsOverlay.classList.add('hidden');
+    return pushGuardState();
+  }
+  if (!charsOverlay.classList.contains('hidden')) {
+    charsOverlay.classList.add('hidden');
+    return pushGuardState();
+  }
+  if (!exitOverlay.classList.contains('hidden')) {
+    exitOverlay.classList.add('hidden');
+    return pushGuardState();
+  }
+  if (state === 'photo') {
+    exitPhotoMode();
+    return pushGuardState();
+  }
+  if (state === 'playing') {
+    togglePause();
+    return pushGuardState();
+  }
+  if (state === 'paused' || state === 'gameover') {
+    returnToMenu();
+    return pushGuardState();
+  }
+  // On menu: show exit confirmation modal!
+  exitOverlay.classList.remove('hidden');
+  pushGuardState();
 });
 
 /* ---------- Offline-First PWA Service Worker Registration ---------- */
