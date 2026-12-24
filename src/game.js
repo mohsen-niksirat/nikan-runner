@@ -235,6 +235,14 @@ class SoundFX {
     this.tone(180, 38, 0.42, 'sawtooth', 0.12);
     this.tone(95, 28, 0.48, 'square', 0.06);
   }
+  beatTick(step) {
+    if (!this.enabled || !this.ctx) return;
+    // Soft warm synthwave bass pulse (non-fatiguing background groove)
+    const notes = [82.41, 82.41, 98.0, 73.42];
+    const freq = notes[Math.floor(step / 2) % notes.length];
+    if (step % 2 === 0) this.tone(freq, freq * 0.92, 0.18, 'triangle', 0.032);
+    else this.tone(freq * 4, freq * 2, 0.06, 'sine', 0.014);
+  }
 }
 const sfx = new SoundFX();
 
@@ -1329,6 +1337,18 @@ const teddyTemplate = (() => {
 function spawnCoin(lane, z, y = 1.02) {
   const c = teddyTemplate.clone();
   c.position.set(LANES[lane], y, z);
+  const halo = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: glowTex,
+      color: 0xffd15c,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    })
+  );
+  halo.scale.set(1.25, 1.25, 1);
+  c.add(halo);
   c.userData = { baseY: y, phase: z * 0.3 };
   scene.add(c);
   coins.push(c);
@@ -1392,16 +1412,22 @@ function spawnPattern(z) {
   if (r < 0.76) {
     const blockedCount = Math.random() > 0.48 ? 2 : 1;
     const shuffled = [...lanes].sort(() => Math.random() - 0.5);
+    const allowMoving = runMode === 'endless' || currentLevel.id >= 2;
     for (let i = 0; i < blockedCount; i++) {
       const tram = makeCyberTram();
       tram.position.set(LANES[shuffled[i]], 0, z);
+      // Oncoming moving cyber-tram for genuine urgency (at most 1 per row!)
+      if (allowMoving && i === 0 && Math.random() > 0.52) {
+        tram.userData.oncomingSpeed = 11.5 + Math.random() * 4.5;
+        tram.position.z = z - 12;
+      }
       scene.add(tram);
       obstacles.push(tram);
     }
     const open = shuffled[blockedCount];
     spawnCoinLine(open, z + 4, 5, 2.0, false);
     if (Math.random() > 0.7) spawnPowerup(open, z - 8);
-    return 25;
+    return 26;
   }
   const rt = makeRampTram();
   rt.position.set(LANES[freeLane], 0, z);
@@ -1445,6 +1471,10 @@ let isSliding = false;
 let slideTimer = 0;
 let invulnTimer = 0;
 let shakeTimer = 0;
+let stumbleRecoilTimer = 0;
+let beatTimer = 0;
+let beatStep = 0;
+let footSplashTimer = 0;
 
 let boardsOwned = 2;
 let activeBoardTimer = 0;
@@ -1585,7 +1615,7 @@ function doJump() {
     slideTimer = 0;
     playerVelY = sneakerTimer > 0 ? SUPER_JUMP_VEL : JUMP_VEL;
     sfx.jump();
-    if (isRigged && animActions.jump) playAnim('jump', 1.25, 0.08);
+    if (isRigged && animActions.jump) playAnim('jump', 1.32, 0.06);
   } else {
     jumpBuffer = 0.16;
   }
@@ -1593,11 +1623,12 @@ function doJump() {
 
 function doSlide() {
   if (state !== 'playing') return;
-  if (playerY > groundY + 0.25) playerVelY = Math.min(playerVelY, -28);
+  if (isSliding) return; // avoid stacking/extending slide!
+  if (playerY > groundY + 0.25) playerVelY = Math.min(playerVelY, -32);
   isSliding = true;
-  slideTimer = 0.62;
+  slideTimer = 0.46; // crisp snappy slide!
   sfx.slide();
-  if (isRigged && animActions.slide) playAnim('slide', 1.18, 0.08);
+  if (isRigged && animActions.slide) playAnim('slide', 1.55, 0.06);
 }
 
 function activateBoard() {
@@ -1726,8 +1757,9 @@ function triggerHit(impactPos, fatal = false) {
   if (!fatal && chaserAlertTimer <= 0) {
     chaserAlertTimer = 8.5;
     slowdownTimer = 1.25;
+    stumbleRecoilTimer = 0.42;
     invulnTimer = 0.95;
-    shakeTimer = 0.3;
+    shakeTimer = 0.32;
     chaserX = playerX;
     chaserZ = Math.min(chaserZ, 5.2);
     chaserTargetZ = 2.05;
@@ -1935,6 +1967,22 @@ function animate(now) {
     distance += speed * dt;
     score += speed * dt * 1.6 * multiplier;
 
+    // Gentle rhythmic synthwave pulse synced loosely to speed
+    beatTimer -= dt;
+    if (beatTimer <= 0) {
+      sfx.beatTick(beatStep++);
+      beatTimer = Math.max(0.24, 0.36 - (speed - 17) * 0.004);
+    }
+
+    // Wet-asphalt sneaker splash droplets while sprinting on ground
+    if (playerY <= groundY + 0.08 && !isSliding && groundY === 0) {
+      footSplashTimer -= dt;
+      if (footSplashTimer <= 0) {
+        spawnBurst(new THREE.Vector3(playerX + (Math.random() - 0.5) * 0.32, 0.08, 0.2), 0xa8e4ff, 2, 2.8);
+        footSplashTimer = 0.14;
+      }
+    }
+
     // Villain chase dynamics: closes in when Nikan slows/stumbles, drops back as speed recovers!
     if (chaserAlertTimer > 0) {
       chaserAlertTimer -= dt;
@@ -1994,7 +2042,8 @@ function animate(now) {
     groundY = 0;
     for (let i = obstacles.length - 1; i >= 0; i--) {
       const o = obstacles[i];
-      o.position.z += speed * dt;
+      const oSpd = speed + (o.userData.oncomingSpeed || 0);
+      o.position.z += oSpd * dt;
       const d = o.userData;
       const inX = Math.abs(playerX - o.position.x) < d.halfW + 0.28;
       if (d.type === 'ramp' && inX) {
@@ -2016,9 +2065,12 @@ function animate(now) {
     playerY += playerVelY * dt;
     if (playerY <= groundY) {
       const landed = playerVelY < -6 && !isSliding;
+      if (landed) {
+        spawnBurst(new THREE.Vector3(playerX, groundY + 0.08, 0.1), 0xc4efff, 8, 5.2);
+      }
       playerY = groundY;
       playerVelY = 0;
-      if (landed && isRigged) playAnim('run', 1.0, 0.14);
+      if (landed && isRigged) playAnim('run', 1.0, 0.12);
       if (jumpBuffer > 0) { jumpBuffer = 0; doJump(); }
     } else if (jumpBuffer > 0) {
       jumpBuffer -= dt;
@@ -2090,16 +2142,23 @@ function animate(now) {
     playerRoot.position.set(playerX, playerY, 0);
     const baseRotY = save.flip180 ? 0 : Math.PI;
     const isAirborne = playerY > groundY + 0.14;
+    let recoilX = 0;
+    let recoilZ = 0;
+    if (stumbleRecoilTimer > 0) {
+      stumbleRecoilTimer -= dt;
+      recoilX = -Math.sin(stumbleRecoilTimer * 24) * 0.22;
+      recoilZ = Math.cos(stumbleRecoilTimer * 30) * 0.18;
+    }
     characterAnchor.rotation.y = isAirborne ? baseRotY : baseRotY - dx * 0.11;
-    characterAnchor.rotation.z = isAirborne ? 0 : -dx * 0.08;
+    characterAnchor.rotation.z = (isAirborne ? 0 : -dx * 0.08) + recoilZ;
     if (isSliding && !animActions.slide) {
-      characterAnchor.rotation.x = -0.35;
+      characterAnchor.rotation.x = -0.35 + recoilX;
       characterAnchor.scale.set(1.04, 0.62, 1.04);
     } else if (isAirborne && !animActions.jump) {
-      characterAnchor.rotation.x = 0.14;
+      characterAnchor.rotation.x = 0.14 + recoilX;
       characterAnchor.scale.set(0.97, 1.04, 0.97);
     } else {
-      characterAnchor.rotation.x = 0;
+      characterAnchor.rotation.x = recoilX;
       characterAnchor.scale.set(1, 1, 1);
     }
     if (isRigged && animActions.run && activeAction === animActions.run) {
