@@ -1413,10 +1413,36 @@ function spawnCoin(lane, z, y = 1.02) {
   coins.push(c);
 }
 
+function getProgressionSpeed(atDistance = distance) {
+  // General progression speed of the game (ignores momentary stumble/slowdown!)
+  const maxSpd = runMode === 'stage' ? currentLevel.maxSpeed : 42;
+  const baseSpd = runMode === 'stage' ? currentLevel.baseSpeed : 19;
+  return Math.min(maxSpd, baseSpd + Math.max(0, atDistance) * 0.02);
+}
+
 function spawnCoinLine(lane, startZ, count, spacing = 2.0, arc = false, baseY = 1.02) {
+  const progSpd = getProgressionSpeed(distance + Math.max(0, -startZ));
+  if (arc) {
+    // Exact parabolic trajectory matched to normal jump physics at progression speed!
+    const g = Math.abs(GRAVITY);
+    const tAir = (2 * JUMP_VEL) / g;                 // ~0.434s
+    const peakH = (JUMP_VEL * JUMP_VEL) / (2 * g);   // ~1.37m
+    const arcLen = Math.max(6.8, progSpd * tAir * 0.90);
+    const step = count > 1 ? arcLen / (count - 1) : 0;
+    const centerStart = startZ - (count > 1 ? (step * (count - 1)) * 0.5 : 0);
+    const startOffset = centerStart + arcLen * 0.5;
+    for (let i = 0; i < count; i++) {
+      const u = count > 1 ? i / (count - 1) : 0.5;
+      const parabola = 4 * u * (1 - u); // 0 at ends, 1 at exact peak
+      // Nikan's pickup center is playerY + 0.88; baseline ~0.95 -> apex ~2.19 (exact chest match!)
+      const y = 0.95 + (peakH - 0.13) * parabola;
+      spawnCoin(lane, startOffset - i * step, y);
+    }
+    return;
+  }
+  const scaledSpacing = spacing * Math.max(1.0, progSpd / 20);
   for (let i = 0; i < count; i++) {
-    const t = count > 1 ? i / (count - 1) : 0.5;
-    spawnCoin(lane, startZ - i * spacing, arc ? baseY + Math.sin(t * Math.PI) * 1.85 : baseY);
+    spawnCoin(lane, startZ - i * scaledSpacing, baseY);
   }
 }
 
@@ -1450,7 +1476,7 @@ function spawnPattern(z) {
         b.position.set(LANES[l], 0, z);
         scene.add(b);
         obstacles.push(b);
-        if (Math.random() > 0.45) spawnCoinLine(l, z + 4, 5, 2.0, true, 1.12);
+        if (Math.random() > 0.35) spawnCoinLine(l, z, 5, 2.0, true, 0.95);
       }
     });
     return 21;
@@ -2015,9 +2041,7 @@ function animate(now) {
   }
 
   if (state === 'playing') {
-    const maxSpd = runMode === 'stage' ? currentLevel.maxSpeed : 42;
-    const baseSpd = runMode === 'stage' ? currentLevel.baseSpeed : 19;
-    const normalSpd = Math.min(maxSpd, baseSpd + distance * 0.02);
+    const normalSpd = getProgressionSpeed(distance);
     if (slowdownTimer > 0) {
       slowdownTimer -= dt;
       speed = Math.max(12.5, normalSpd * 0.62);
