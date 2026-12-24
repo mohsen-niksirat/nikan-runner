@@ -1988,7 +1988,11 @@ function doJump() {
     slideTimer = 0;
     playerVelY = sneakerTimer > 0 ? SUPER_JUMP_VEL : JUMP_VEL;
     sfx.jump();
-    if (isRigged && animActions.jump) playAnim('jump', 1.32, 0.06);
+    if (isRigged && animActions.jump) {
+      const ch = CHARACTER_ROSTER.find((c) => c.id === save.selectedChar) || CHARACTER_ROSTER[0];
+      playAnim('jump', ch.jumpTimeScale || 1.32, 0.06);
+      if (ch.jumpStartSec) animActions.jump.time = ch.jumpStartSec;
+    }
   } else {
     jumpBuffer = 0.16;
   }

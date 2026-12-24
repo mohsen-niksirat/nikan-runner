@@ -33,6 +33,8 @@ export const CHARACTER_ROSTER = [
     modelSlide: './assets/reyhaneh_slide.glb',
     modelDance: './assets/reyhaneh_dance.glb',
     jumpYawOffsetDeg: 9.0,
+    jumpStartSec: 1.32,
+    jumpTimeScale: 2.1,
     targetHeight: 1.88,
     flip180: false,
     badge: 'جدید',
