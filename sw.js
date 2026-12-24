@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-v18';
+const CACHE_VERSION = 'nikan-run-v19';
 
 const CORE_ASSETS = [
   './',
@@ -17,6 +17,10 @@ const CORE_ASSETS = [
   './assets/reyhaneh_jump.glb',
   './assets/reyhaneh_slide.glb',
   './assets/reyhaneh_dance.glb',
+  './assets/fereshteh_run.glb',
+  './assets/fereshteh_walk.glb',
+  './assets/fereshteh_jump.glb',
+  './assets/fereshteh_dance.glb',
   './assets/chaser_model.glb',
   './assets/chaser_run.glb',
   './assets/prop_tram.glb',
