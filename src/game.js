@@ -1703,6 +1703,12 @@ let invulnTimer = 0;
 let shakeTimer = 0;
 let camSweepTimer = 0;
 let menuPullTime = 0;
+let menuOrbitYaw = 0;
+let menuOrbitPitch = 0;
+let menuOrbitDragging = false;
+let menuOrbitLastX = 0;
+let menuOrbitLastY = 0;
+let menuOrbitIdleTimer = 0;
 let stumbleRecoilTimer = 0;
 let beatTimer = 0;
 let beatStep = 0;
@@ -2410,8 +2416,8 @@ function animate(now) {
     chaserAnchor.rotation.z = -(playerX - chaserX) * 0.08;
     chaserRoot.visible = chaserReady && chaserZ < 12.2;
     if (chaserAction) {
-      const chSpd = slowdownTimer > 0 ? speed * 1.25 : speed;
-      chaserAction.timeScale = Math.max(1.5, Math.min(2.8, chSpd / 10.5));
+      const chSpd = slowdownTimer > 0 ? speed * 1.2 : speed;
+      chaserAction.timeScale = Math.max(1.05, Math.min(1.55, 0.82 + chSpd * 0.02));
     }
 
     // Stage finish gate approaching
@@ -2663,8 +2669,8 @@ function animate(now) {
       characterAnchor.scale.set(1, 1, 1);
     }
     if (isRigged && animActions.run && activeAction === animActions.run) {
-      // Scale leg cadence directly to ground speed so feet feel planted instead of floating/gliding!
-      animActions.run.timeScale = Math.max(1.65, Math.min(2.95, speed / 9.2));
+      // Balanced, natural running leg cadence (1.12x - 1.62x)
+      animActions.run.timeScale = Math.max(1.12, Math.min(1.62, 0.85 + speed * 0.02));
     }
 
     shadowMesh.position.set(playerX, groundY + 0.03, 0);
@@ -2728,11 +2734,24 @@ function animate(now) {
       targetLookZ = 0;
       targetFov = 46;
     } else if (state === 'menu') {
-      // Front-facing cinematic pullback: character walks toward camera while camera slowly drifts backward!
+      // Interactive front-facing camera: drag with touch/mouse around center character; auto-returns after 2s!
+      if (!menuOrbitDragging) {
+        if (menuOrbitIdleTimer > 0) {
+          menuOrbitIdleTimer -= dt;
+        } else {
+          const ret = 1 - Math.exp(-dt * 3.8);
+          menuOrbitYaw += (0 - menuOrbitYaw) * ret;
+          menuOrbitPitch += (0 - menuOrbitPitch) * ret;
+        }
+      }
       const pull = Math.min(1, menuPullTime * 0.08);
-      targetCamX = Math.sin(now * 0.00045) * 0.75;
-      targetCamY = 1.62 + pull * 0.48;
-      targetCamZ = 3.6 + pull * 2.8;
+      const radius = 3.7 + pull * 2.5;
+      const basePitch = 0.16 + pull * 0.08;
+      const yaw = menuOrbitYaw + (menuOrbitIdleTimer <= 0 && !menuOrbitDragging ? Math.sin(now * 0.00045) * 0.11 : 0);
+      const pitch = Math.max(0.05, Math.min(0.85, basePitch + menuOrbitPitch));
+      targetCamX = Math.sin(yaw) * Math.cos(pitch) * radius;
+      targetCamY = 1.05 + Math.sin(pitch) * radius;
+      targetCamZ = Math.cos(yaw) * Math.cos(pitch) * radius;
       targetLookX = 0;
       targetLookY = 1.05;
       targetLookZ = 0;
@@ -2917,6 +2936,13 @@ window.addEventListener('keydown', (e) => {
 
 let touchStartX = 0, touchStartY = 0, lastTapTime = 0;
 canvas.addEventListener('pointerdown', (e) => {
+  if (state === 'menu') {
+    menuOrbitDragging = true;
+    menuOrbitLastX = e.clientX;
+    menuOrbitLastY = e.clientY;
+    menuOrbitIdleTimer = 2.0;
+    return;
+  }
   if (state !== 'playing') return;
   sfx.unlock();
   touchStartX = e.clientX;
@@ -2925,7 +2951,23 @@ canvas.addEventListener('pointerdown', (e) => {
   if (now - lastTapTime < 260) activateBoard();
   lastTapTime = now;
 });
+canvas.addEventListener('pointermove', (e) => {
+  if (state === 'menu' && menuOrbitDragging) {
+    const dx = e.clientX - menuOrbitLastX;
+    const dy = e.clientY - menuOrbitLastY;
+    menuOrbitLastX = e.clientX;
+    menuOrbitLastY = e.clientY;
+    menuOrbitYaw -= dx * 0.0085;
+    menuOrbitPitch = Math.max(-0.18, Math.min(0.62, menuOrbitPitch + dy * 0.006));
+    menuOrbitIdleTimer = 2.0;
+  }
+});
 canvas.addEventListener('pointerup', (e) => {
+  if (state === 'menu') {
+    menuOrbitDragging = false;
+    menuOrbitIdleTimer = 2.0;
+    return;
+  }
   if (state !== 'playing') return;
   const dx = e.clientX - touchStartX;
   const dy = e.clientY - touchStartY;
@@ -2933,6 +2975,10 @@ canvas.addEventListener('pointerup', (e) => {
   if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
   else if (dy < 0) doJump();
   else doSlide();
+});
+canvas.addEventListener('pointercancel', () => {
+  menuOrbitDragging = false;
+  menuOrbitIdleTimer = 2.0;
 });
 
 window.addEventListener('resize', () => {
