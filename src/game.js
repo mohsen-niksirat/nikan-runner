@@ -1230,7 +1230,7 @@ function loadCharacter(isSwap = false) {
           if (done >= extraClips.length) {
             const loadedKeys = Object.keys(animActions).length;
             rigStatusEl.textContent = `${activeChar.name}: ریگ ۵۲ مفصلی (${loadedKeys} انیمیشن ✓)`;
-            if (state === 'menu' && animActions.walk) playAnim('walk', 0.92, 0.2);
+            if (state === 'menu' && animActions.walk) playAnim('walk', 1.08, 0.2);
             loadingBar.style.width = '100%';
             if (!isSwap) setTimeout(() => loadingScreen.classList.add('done'), 220);
             else showToast(`${activeChar.name} انتخاب شد! ✨`);
@@ -2268,7 +2268,7 @@ function returnToMenu() {
   touchControls.classList.add('hidden');
   menuOverlay.classList.remove('hidden');
   syncMenuStats();
-  if (isRigged && animActions.walk) playAnim('walk', 0.92, 0.25);
+  if (isRigged && animActions.walk) playAnim('walk', 1.08, 0.25);
 }
 
 /* ---------- HUD Sync ---------- */
@@ -2307,7 +2307,8 @@ function animate(now) {
   if (mixer && state !== 'paused' && state !== 'photo') mixer.update(dt);
   if (chaserMixer && state !== 'paused' && state !== 'photo') chaserMixer.update(dt);
 
-  const envMove = state === 'playing' ? speed * dt : state === 'menu' ? -3.4 * dt : 0;
+  // Match menu road scroll speed strictly to natural human walking stride (~1.45 m/s) so feet don't slide!
+  const envMove = state === 'playing' ? speed * dt : state === 'menu' ? -1.45 * dt : 0;
   for (const ch of chunks) {
     ch.position.z += envMove;
     if (ch.position.z > CHUNK_LEN * 1.3) ch.position.z -= CHUNK_LEN * CHUNK_COUNT;
@@ -2409,7 +2410,8 @@ function animate(now) {
     chaserAnchor.rotation.z = -(playerX - chaserX) * 0.08;
     chaserRoot.visible = chaserReady && chaserZ < 12.2;
     if (chaserAction) {
-      chaserAction.timeScale = slowdownTimer > 0 ? 1.28 : 1.05;
+      const chSpd = slowdownTimer > 0 ? speed * 1.25 : speed;
+      chaserAction.timeScale = Math.max(1.5, Math.min(2.8, chSpd / 10.5));
     }
 
     // Stage finish gate approaching
@@ -2661,7 +2663,8 @@ function animate(now) {
       characterAnchor.scale.set(1, 1, 1);
     }
     if (isRigged && animActions.run && activeAction === animActions.run) {
-      animActions.run.timeScale = 0.92 + ((speed - 17) / 25) * 0.55;
+      // Scale leg cadence directly to ground speed so feet feel planted instead of floating/gliding!
+      animActions.run.timeScale = Math.max(1.65, Math.min(2.95, speed / 9.2));
     }
 
     shadowMesh.position.set(playerX, groundY + 0.03, 0);
