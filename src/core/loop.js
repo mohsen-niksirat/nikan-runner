@@ -470,6 +470,12 @@ function animate(now) {
     activeBoardTimer: rt.activeBoardTimer,
     jetpackTimer: rt.jetpackTimer,
   });
+  sfx.updateLoops(now, {
+    playing: rt.state === 'playing',
+    boardActive: rt.activeBoardTimer > 0,
+    jetpackActive: rt.jetpackTimer > 0,
+    speed: rt.speed,
+  });
 
   if (rt.state === 'playing') {
     const activeBoard = rt.activeBoardTimer > 0 ? getActiveBoard() : null;
@@ -538,6 +544,13 @@ function animate(now) {
     }
 
     updateChaser(dt, rt.speed, rt.playerX, rt.groundY);
+    if (chaserState.alertTimer > 0 && chaserState.z < 9.5) {
+      rt._chaserStepTimer = (rt._chaserStepTimer || 0) - dt;
+      if (rt._chaserStepTimer <= 0) {
+        sfx.chaserStep(chaserState.x, rt.playerX, chaserState.z);
+        rt._chaserStepTimer = Math.max(0.24, 0.42 - (rt.speed - 16) * 0.008);
+      }
+    }
 
     if (rt.runMode === 'stage') {
       const rem = rt.currentLevel.targetDistance - rt.distance;
