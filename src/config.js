@@ -211,6 +211,246 @@ export const MISSIONS = [
   { id: 'boxes_3', title: '۳ جعبه شانس باز کن', target: 3, statKey: 'boxesOpened', reward: 110 },
 ];
 
+// Daily challenge modifiers seeded deterministically by date hash
+export const DAILY_MODIFIERS = [
+  {
+    id: 'slide_only',
+    name: 'فقط اسلاید و سرعت',
+    desc: 'گیت‌های هوایی بیشتر — اسلاید امتیاز ۱.۵× می‌دهد!',
+    coinMult: 1.0,
+    densityMult: 1.08,
+    speedAdd: 1.2,
+    fogMult: 1.0,
+    preferPatternTags: ['gate', 'swing'],
+  },
+  {
+    id: 'double_coins_dense',
+    name: 'سکه ۲× · مسیر پرتراکم',
+    desc: 'خرس‌های طلایی دو برابر می‌شوند ولی موانع متراکم‌ترند!',
+    coinMult: 2.0,
+    densityMult: 1.22,
+    speedAdd: 0.8,
+    fogMult: 1.0,
+    preferPatternTags: ['tram', 'chain', 'barrier'],
+  },
+  {
+    id: 'heavy_fog',
+    name: 'مه غلیظ نئون',
+    desc: 'دید محدودتر در مه — با نور نئون‌ها جهت را بخوان!',
+    coinMult: 1.5,
+    densityMult: 1.0,
+    speedAdd: 0.0,
+    fogMult: 1.55,
+    preferPatternTags: ['pit', 'barrier', 'ramp'],
+  },
+  {
+    id: 'speed_rush',
+    name: 'شتاب شوتو',
+    desc: 'سرعت بالاتر از همان متر اول با پاداش بیشتر!',
+    coinMult: 1.5,
+    densityMult: 1.05,
+    speedAdd: 2.4,
+    fogMult: 1.0,
+    preferPatternTags: ['ramp', 'chain', 'crumb'],
+  },
+];
+
+// Weekly missions (reset every Saturday — Persian week starts on Saturday)
+export const WEEKLY_MISSIONS = [
+  { id: 'w_coins_250', title: '۲۵۰ خرس طلایی در هفته جمع کن', target: 250, statKey: 'coins', reward: 220, stars: 1 },
+  { id: 'w_dist_2500', title: '۲۵۰۰ متر در هفته بدو', target: 2500, statKey: 'distance', reward: 240, stars: 1 },
+  { id: 'w_nearmiss_12', title: '۱۲ جاخالی نزدیک ثبت کن', target: 12, statKey: 'nearMisses', reward: 200, stars: 1 },
+];
+
+// Permanent badges / achievements
+export const ACHIEVEMENTS = [
+  { id: 'first_win', icon: '🏅', title: 'اولین پیروزی', desc: 'تکمیل اولین مرحله', type: 'first_win', target: 1 },
+  {
+    id: 'collector_300',
+    icon: '🐻',
+    title: 'کلکسیونر طلایی',
+    desc: 'جمع‌آوری مجموعاً ۳۰۰ خرس طلایی',
+    type: 'stat',
+    statKey: 'totalCollected',
+    target: 300,
+  },
+  {
+    id: 'high_score_15k',
+    icon: '🏆',
+    title: 'رکورددار شهر',
+    desc: 'ثبت امتیاز بالای ۱۵٬۰۰۰',
+    type: 'bestScore',
+    target: 15000,
+  },
+  {
+    id: 'rank_s',
+    icon: '💎',
+    title: 'راننده‌ی بی‌نقص (S)',
+    desc: 'کسب رتبه‌ی S در یک مرحله',
+    type: 'stat',
+    statKey: 'rankSCount',
+    target: 1,
+  },
+  {
+    id: 'hero_thread',
+    icon: '⚡',
+    title: 'قهرمان شکاف',
+    desc: 'عبور خالص از بین دو ترام (اسلوموشن)',
+    type: 'stat',
+    statKey: 'heroThreads',
+    target: 3,
+  },
+  {
+    id: 'all_chapters',
+    icon: '👑',
+    title: 'قهرمان تمام فصول',
+    desc: 'باز کردن آخرین مرحله',
+    type: 'unlockedLevel',
+    target: 10,
+  },
+];
+
+// Stage ranking thresholds (pure data for scoring.js + README balance table)
+export const RANK_THRESHOLDS = {
+  S: { minPoints: 90, maxHits: 0, stars: 2 },
+  'A+': { minPoints: 78, maxHits: 1, stars: 1 },
+  A: { minPoints: 65, maxHits: 2, stars: 1 },
+  B: { minPoints: 45, maxHits: 99, stars: 0 },
+  C: { minPoints: 0, maxHits: 99, stars: 0 },
+};
+
+// Data-driven spawn patterns (minLevel, weight, gapBase, tag, lane actions)
+// Kinds: 'open' | 'low' | 'high' | 'tram' | 'chain' | 'ramp' | 'swing' | 'pit' | 'crumb'
+export const SPAWN_PATTERNS = [
+  {
+    id: 'barrier_duo',
+    tag: 'barrier',
+    minLevel: 1,
+    weight: 22,
+    gapBase: 21,
+    lanes: ['low', 'open', 'low'],
+    coinArcOn: 'low',
+    coinLineOn: 'open',
+    coinCount: 5,
+    powerupChance: 0.12,
+  },
+  {
+    id: 'overhead_duo',
+    tag: 'gate',
+    minLevel: 1,
+    weight: 19,
+    gapBase: 20,
+    lanes: ['high', 'open', 'high'],
+    coinLineOn: 'all_low',
+    coinCount: 4,
+    powerupChance: 0.08,
+  },
+  {
+    id: 'tram_single',
+    tag: 'tram',
+    minLevel: 1,
+    weight: 18,
+    gapBase: 25,
+    lanes: ['tram', 'open', 'low'],
+    allowMoving: true,
+    coinLineOn: 'open',
+    coinCount: 5,
+    powerupChance: 0.25,
+  },
+  {
+    id: 'tram_corridor',
+    tag: 'tram',
+    minLevel: 2,
+    weight: 16,
+    gapBase: 26,
+    lanes: ['tram', 'open', 'tram'],
+    allowMoving: false,
+    coinLineOn: 'open',
+    coinCount: 5,
+    powerupChance: 0.28,
+  },
+  {
+    id: 'ramp_ride',
+    tag: 'ramp',
+    minLevel: 1,
+    weight: 15,
+    gapBase: 26,
+    lanes: ['open', 'ramp', 'low'],
+    coinLineOn: 'ramp_top',
+    coinCount: 5,
+    powerupChance: 0.15,
+  },
+  {
+    id: 'electric_pit_pair',
+    tag: 'pit',
+    minLevel: 2,
+    weight: 14,
+    gapBase: 22,
+    lanes: ['pit', 'open', 'pit'],
+    coinArcOn: 'pit',
+    coinLineOn: 'open',
+    coinCount: 5,
+    powerupChance: 0.18,
+  },
+  {
+    id: 'swing_arm_gauntlet',
+    tag: 'swing',
+    minLevel: 3,
+    weight: 13,
+    gapBase: 23,
+    lanes: ['low', 'swing', 'open'],
+    coinLineOn: 'open',
+    coinCount: 4,
+    powerupChance: 0.2,
+  },
+  {
+    id: 'crumb_deck_run',
+    tag: 'crumb',
+    minLevel: 3,
+    weight: 12,
+    gapBase: 25,
+    lanes: ['crumb', 'low', 'open'],
+    coinLineOn: 'crumb_top',
+    coinCount: 5,
+    powerupChance: 0.22,
+  },
+  {
+    id: 'tram_chain_express',
+    tag: 'chain',
+    minLevel: 4,
+    weight: 11,
+    gapBase: 30,
+    lanes: ['chain', 'open', 'high'],
+    allowMoving: true,
+    coinLineOn: 'open',
+    coinCount: 6,
+    powerupChance: 0.24,
+  },
+  {
+    id: 'double_chain_thread',
+    tag: 'chain',
+    minLevel: 5,
+    weight: 9,
+    gapBase: 31,
+    lanes: ['chain', 'open', 'chain'],
+    allowMoving: false,
+    coinLineOn: 'open',
+    coinCount: 6,
+    powerupChance: 0.3,
+  },
+];
+
+// Gameplay balance knobs (zero magic numbers in physics.js / spawn.js)
+export const GAMEPLAY_BALANCE = {
+  minReactionSec: 0.44, // حداقل زمان واکنش منصفانه بین الگوها (Minimum fair reaction window)
+  cozyGapFloor: 18, // حداقل فاصله بین شروع دو الگوی متوالی
+  coyoteTimeSec: 0.08, // فرصت پرش پس از عبور از لبه (Coyote time ~80ms)
+  inputBufferSec: 0.1, // بافر ورودی پرش/اسلاید قبل از فرود (Input buffer ~100ms)
+  heroSlowMoSec: 0.3, // مدت اسلوموشن عبور خالص از بین دو ترام
+  heroSlowMoScale: 0.42, // ضریب سرعت زمان در لحظه قهرمانی
+  envWaveIntervalMeters: 185, // فاصله بین موج‌های نئون محیطی
+};
+
 export const LEVELS = [
   {
     id: 1,

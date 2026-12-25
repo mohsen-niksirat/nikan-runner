@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { LANES } from '../core/constants.js';
 import { scene, mats, sharedLoader, treeSlots } from '../world/scene.js';
 import { rt } from '../core/state.js';
+import { buildPatternPlan } from './spawn.js';
 
 export const obstacles = [];
 
@@ -381,61 +382,34 @@ export function makeRampTram() {
 }
 
 export function spawnPattern(z, { spawnCoinLine, spawnPowerup }) {
-  const r = Math.random();
-  const lanes = [0, 1, 2];
-  const freeLane = Math.floor(Math.random() * 3);
+  const plan = buildPatternPlan({
+    z,
+    level: rt.currentLevel,
+    runMode: rt.runMode,
+    distance: rt.distance + Math.max(0, -z),
+    targetDistance: rt.currentLevel.targetDistance,
+    modifier: rt.dailyModifier || null,
+  });
 
-  if (r < 0.28) {
-    lanes.forEach((l) => {
-      if (l === freeLane) spawnCoinLine(l, z + 3, 5, 2.0, false);
-      else {
-        const b = makeLowBarrier();
-        b.position.set(LANES[l], 0, z);
-        obstacles.push(b);
-        if (Math.random() > 0.35) spawnCoinLine(l, z, 5, 2.0, true, 0.95);
-      }
-    });
-    return 21;
+  for (const item of plan.obstacles) {
+    let obj = null;
+    if (item.kind === 'low' || item.kind === 'pit') obj = makeLowBarrier();
+    else if (item.kind === 'high' || item.kind === 'swing') obj = makeOverheadGate();
+    else if (item.kind === 'tram' || item.kind === 'chain') obj = makeCyberTram();
+    else if (item.kind === 'ramp' || item.kind === 'crumb') obj = makeRampTram();
+    if (!obj) continue;
+    obj.position.set(LANES[item.lane], 0, item.z);
+    obj.userData.oncomingSpeed = item.oncomingSpeed || 0;
+    obj.userData.heroPair = !!item.heroPair;
+    obstacles.push(obj);
   }
-  if (r < 0.52) {
-    lanes.forEach((l) => {
-      if (l === freeLane) spawnCoinLine(l, z + 2, 4, 2.1, false, 0.65);
-      else {
-        const gate = makeOverheadGate();
-        gate.position.set(LANES[l], 0, z);
-        obstacles.push(gate);
-        spawnCoinLine(l, z + 2, 3, 2.1, false, 0.6);
-      }
-    });
-    return 20;
+  for (const c of plan.coins) {
+    spawnCoinLine(c.lane, c.startZ, c.count, c.spacing, c.arc, c.baseY);
   }
-  if (r < 0.76) {
-    const blockedCount = Math.random() > 0.48 ? 2 : 1;
-    const shuffled = [...lanes].sort(() => Math.random() - 0.5);
-    const allowMoving = rt.runMode === 'endless' || rt.currentLevel.id >= 2;
-    for (let i = 0; i < blockedCount; i++) {
-      const tram = makeCyberTram();
-      tram.position.set(LANES[shuffled[i]], 0, z);
-      if (allowMoving && i === 0 && Math.random() > 0.58) {
-        tram.userData.oncomingSpeed = 5.5 + Math.random() * 3.0;
-        tram.position.z = z - 10;
-      }
-      obstacles.push(tram);
-    }
-    const open = shuffled[blockedCount];
-    spawnCoinLine(open, z + 4, 5, 2.0, false);
-    if (Math.random() > 0.7) spawnPowerup(open, z - 8);
-    return 26;
+  for (const p of plan.powerups) {
+    spawnPowerup(p.lane, p.z);
   }
-  const rtRamp = makeRampTram();
-  rtRamp.position.set(LANES[freeLane], 0, z);
-  obstacles.push(rtRamp);
-  spawnCoinLine(freeLane, z - 0.2, 5, 1.65, false, 3.3);
-  const sideLane = (freeLane + 1) % 3;
-  const b = makeLowBarrier();
-  b.position.set(LANES[sideLane], 0, z);
-  obstacles.push(b);
-  return 26;
+  return plan.advanceZ;
 }
 
 export function clearObstacles() {

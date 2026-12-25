@@ -11,6 +11,7 @@ import { sfx } from '../systems/audio.js';
 import { animCtx, playAnim } from './animations.js';
 import { spawnBurst, hoverboardGroup, applyEquippedBoardStyle, ghostGroup } from '../world/scene.js';
 import { obstacles, releaseObstacle } from '../systems/obstacles.js';
+import { computeDifficultyState } from '../systems/spawn.js';
 
 const _vImpact = new THREE.Vector3();
 let _boardHintAt = 0;
@@ -29,9 +30,13 @@ export function getEffectiveGround() {
 }
 
 export function getProgressionSpeed(atDistance = rt.distance) {
-  const maxSpd = rt.runMode === 'stage' ? rt.currentLevel.maxSpeed : 27.5;
-  const baseSpd = rt.runMode === 'stage' ? rt.currentLevel.baseSpeed : 16.5;
-  return Math.min(maxSpd, baseSpd + Math.max(0, atDistance) * 0.0055);
+  return computeDifficultyState({
+    level: rt.currentLevel,
+    runMode: rt.runMode,
+    distance: atDistance,
+    targetDistance: rt.currentLevel.targetDistance,
+    modifier: rt.dailyModifier || null,
+  }).speedTarget;
 }
 
 export function moveLane(dir) {
