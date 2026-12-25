@@ -2763,7 +2763,7 @@ function animate(now) {
   lastTime = now;
 
   updateMood(dt);
-  if (mixer && state !== 'paused' && state !== 'photo') mixer.update(dt);
+  if (mixer && state !== 'paused') mixer.update(dt);
   if (chaserMixer && state !== 'paused' && state !== 'photo') chaserMixer.update(dt);
 
   // Match menu road scroll speed strictly to natural human walking stride (~1.45 m/s) so feet don't slide!
@@ -3010,7 +3010,19 @@ function animate(now) {
           }
           continue;
         }
-        if (Math.abs(playerX - o.position.x) >= d.halfW + 0.14 || Math.abs(o.position.z) >= d.halfD + 0.22) continue;
+        if (Math.abs(playerX - o.position.x) >= d.halfW + 0.14 || Math.abs(o.position.z) >= d.halfD + 0.22) {
+          // Near-Miss adrenaline bonus: grazing close past a tram without colliding!
+          if (d.type === 'tram' && !d.nearMissed && Math.abs(o.position.z) < d.halfD && Math.abs(playerX - o.position.x) < d.halfW + 1.15 && playerY < d.height - 0.3) {
+            d.nearMissed = true;
+            score += 65 * multiplier;
+            comboTimer = Math.max(comboTimer, 2.2);
+            sfx.lane();
+            haptic(10);
+            spawnBurst(new THREE.Vector3(playerX, playerY + 1.1, 0), 0x48e5ff, 6, 4.5);
+            showToast(`جاخالی خفن! +${65 * multiplier} ⚡`);
+          }
+          continue;
+        }
         if (d.type === 'low') {
           if (playerY < d.height - 0.18) {
             // Volt board shatters low barriers without stopping!
@@ -3309,6 +3321,16 @@ document.querySelectorAll('[data-music]').forEach((btn) => {
 });
 document.getElementById('btn-music').addEventListener('click', cycleMusicTrack);
 document.getElementById('btn-pause-music').addEventListener('click', cycleMusicTrack);
+
+document.querySelectorAll('[data-pose]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const pose = btn.dataset.pose;
+    if (!isRigged || !animActions[pose]) return showToast('این انیمیشن برای کاراکتر فعلی موجود نیست');
+    playAnim(pose, pose === 'jump' ? (getActiveChar().jumpTimeScale || 1.2) : 1.0, 0.14);
+    if (pose === 'jump' && getActiveChar().jumpStartSec) animActions.jump.time = getActiveChar().jumpStartSec;
+    document.querySelectorAll('[data-pose]').forEach((el) => el.classList.toggle('active', el === btn));
+  });
+});
 
 document.querySelectorAll('[data-mood]').forEach((btn) => {
   btn.addEventListener('click', () => {
