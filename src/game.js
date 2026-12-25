@@ -1355,6 +1355,58 @@ ghostGroup.add(ghostRing);
 ghostGroup.visible = false;
 scene.add(ghostGroup);
 
+let rivalModel = null;
+let rivalMixer = null;
+let rivalCharId = '';
+let rivalDist = 0;
+let rivalLoading = false;
+
+function ensureFamilyRival() {
+  const activeId = getActiveChar().id;
+  const candidates = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault && c.id !== activeId && c.modelRun);
+  if (candidates.length === 0 || rivalLoading) return;
+  const pick = candidates[Math.floor(Math.random() * candidates.length)];
+  if (pick.id === rivalCharId && rivalModel) return;
+
+  rivalLoading = true;
+  sharedLoader.load(
+    pick.modelRun,
+    (gltf) => {
+      rivalLoading = false;
+      if (rivalMixer) { rivalMixer.stopAllAction(); rivalMixer = null; }
+      if (rivalModel) { ghostGroup.remove(rivalModel); rivalModel = null; }
+      const model = gltf.scene;
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      model.scale.setScalar(size.y > 0.001 ? pick.targetHeight / size.y : 1);
+      model.updateMatrixWorld(true);
+      const grounded = new THREE.Box3().setFromObject(model);
+      const center = new THREE.Vector3();
+      grounded.getCenter(center);
+      model.position.x -= center.x;
+      model.position.z -= center.z;
+      model.position.y -= grounded.min.y;
+      model.rotation.y = Math.PI; // face forward (-Z) racing beside player!
+      ghostGroup.add(model);
+      ghostBody.visible = false;
+      ghostHead.visible = false;
+      rivalModel = model;
+      rivalCharId = pick.id;
+      if (gltf.animations && gltf.animations.length > 0) {
+        rivalMixer = new THREE.AnimationMixer(model);
+        const act = rivalMixer.clipAction(gltf.animations[0]);
+        act.enabled = true;
+        act.paused = false;
+        act.timeScale = 1.25;
+        act.play();
+      }
+    },
+    undefined,
+    () => { rivalLoading = false; }
+  );
+}
+
 let chaserMixer = null;
 let chaserAction = null;
 let chaserReady = false;
@@ -2537,6 +2589,8 @@ function startRun(mode = runMode) {
   pauseOverlay.classList.add('hidden');
   photoBar.classList.add('hidden');
   ghostGroup.visible = false;
+  rivalDist = 20;
+  ensureFamilyRival();
   hud.classList.remove('hidden');
   stageProgressWrap.classList.toggle('hidden', runMode !== 'stage');
   zoneBadge.classList.toggle('hidden', runMode === 'stage');
@@ -2789,6 +2843,7 @@ function animate(now) {
 
   updateMood(dt);
   if (mixer && state !== 'paused') mixer.update(dt);
+  if (rivalMixer && state === 'playing') rivalMixer.update(dt);
   if (chaserMixer && state !== 'paused' && state !== 'photo') chaserMixer.update(dt);
 
   // Match menu road scroll speed strictly to natural human walking stride (~1.45 m/s) so feet don't slide!
@@ -2896,13 +2951,19 @@ function animate(now) {
     const speedRatio = Math.max(0, Math.min(1, (speed - 17) / 24));
     sfx.updateAmbience(true, rainLayer.mat.opacity, speedRatio);
 
-    // Ghost Runner paces in adjacent lane near player's best-score milestone!
-    if (runMode === 'endless' && save.bestScore > 200) {
-      const targetDist = save.bestScore / 34;
-      const relZ = distance - targetDist; // < 0 means ghost is ahead
-      if (relZ > -65 && relZ < 12) {
+    // Real Family AI Rival paces smoothly in adjacent lane during Endless mode & stages >= 2!
+    if (runMode === 'endless' || currentLevel.id >= 2) {
+      const rivalSpd = normalSpd * (0.97 + Math.sin(now * 0.0005) * 0.06);
+      rivalDist += rivalSpd * dt;
+      if (rivalDist < distance - 18) rivalDist = distance + 28;
+      if (rivalDist > distance + 55) rivalDist = distance + 16;
+      const relZ = distance - rivalDist; // negative = ahead of player
+      if (relZ > -58 && relZ < 10) {
         ghostGroup.visible = true;
-        ghostGroup.position.set(laneIdx === 2 ? LANES[0] : LANES[2], Math.abs(Math.sin(now * 0.012)) * 0.14, relZ);
+        const targetRivalX = laneIdx === 2 ? LANES[0] : LANES[2];
+        ghostGroup.position.x += (targetRivalX - ghostGroup.position.x) * (1 - Math.exp(-dt * 2.5));
+        ghostGroup.position.y = rivalModel ? 0 : Math.abs(Math.sin(now * 0.012)) * 0.14;
+        ghostGroup.position.z = relZ;
       } else {
         ghostGroup.visible = false;
       }
