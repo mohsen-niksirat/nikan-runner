@@ -168,6 +168,7 @@ function loadSave() {
       moodMode: parsed.moodMode || 'auto',
       cameraMode: parsed.cameraMode || 'cinematic',
       audioEnabled: parsed.audioEnabled !== false,
+      musicTrack: ['shuto', 'sunset', 'arcade', 'off'].includes(parsed.musicTrack) ? parsed.musicTrack : 'shuto',
       showTouchPad: parsed.showTouchPad !== false,
       flip180: !!parsed.flip180,
       ownedBoards: Array.isArray(parsed.ownedBoards) && parsed.ownedBoards.length ? parsed.ownedBoards : ['cyber'],
@@ -189,6 +190,7 @@ function loadSave() {
       moodMode: 'auto',
       cameraMode: 'cinematic',
       audioEnabled: true,
+      musicTrack: 'shuto',
       showTouchPad: true,
       flip180: false,
       ownedBoards: ['cyber'],
@@ -303,97 +305,198 @@ const rigStatusEl = document.getElementById('rig-status');
 const pwaBadge = document.getElementById('pwa-badge');
 const pwaStatusText = document.getElementById('pwa-status-text');
 
-/* ---------- Procedural Web Audio SFX ---------- */
+/* ---------- Clean Zero-Hiss Web Audio Engine (SFX + 3 Original Music Tracks) ---------- */
+const MUSIC_ORDER = ['shuto', 'sunset', 'arcade', 'off'];
+const MUSIC_TRACKS = {
+  shuto: {
+    name: 'شوتو نایت',
+    bpm: 116,
+    // A minor driving synthwave (Am -> F -> C -> G)
+    bass: [110, 0, 110, 0, 87.31, 0, 87.31, 0, 130.81, 0, 130.81, 0, 98.0, 0, 98.0, 0],
+    arp: [220, 261.63, 329.63, 440, 174.61, 220, 261.63, 349.23, 261.63, 329.63, 392, 523.25, 196, 246.94, 293.66, 392],
+    lead: [440, 0, 0, 523.25, 440, 0, 392, 0, 349.23, 0, 0, 392, 329.63, 0, 293.66, 0],
+    kickSteps: [0, 4, 8, 12],
+    waveBass: 'triangle',
+    waveLead: 'sine',
+    padFreqs: [220, 174.61, 261.63, 196],
+  },
+  sunset: {
+    name: 'غروب طلایی',
+    bpm: 94,
+    // Chill lo-fi groove (Fmaj7 -> Em7 -> Dm7 -> Cmaj7)
+    bass: [87.31, 0, 0, 87.31, 82.41, 0, 0, 82.41, 73.42, 0, 0, 73.42, 65.41, 0, 98.0, 0],
+    arp: [349.23, 0, 440, 523.25, 329.63, 0, 392, 493.88, 293.66, 0, 349.23, 440, 261.63, 0, 329.63, 392],
+    lead: [523.25, 0, 493.88, 0, 440, 0, 0, 392, 349.23, 0, 392, 0, 329.63, 0, 0, 0],
+    kickSteps: [0, 6, 8, 14],
+    waveBass: 'sine',
+    waveLead: 'triangle',
+    padFreqs: [174.61, 164.81, 146.83, 130.81],
+  },
+  arcade: {
+    name: 'انرژی آرکید',
+    bpm: 132,
+    // Happy upbeat runner melody in C major (C -> G -> Am -> F)
+    bass: [130.81, 0, 130.81, 0, 98.0, 0, 98.0, 0, 110.0, 0, 110.0, 0, 87.31, 0, 130.81, 0],
+    arp: [261.63, 329.63, 392, 523.25, 196, 246.94, 293.66, 392, 220, 261.63, 329.63, 440, 174.61, 220, 261.63, 349.23],
+    lead: [523.25, 0, 659.25, 0, 587.33, 523.25, 493.88, 0, 440, 0, 523.25, 0, 659.25, 0, 523.25, 0],
+    kickSteps: [0, 2, 4, 8, 10, 12],
+    waveBass: 'triangle',
+    waveLead: 'triangle',
+    padFreqs: [261.63, 196, 220, 174.61],
+  },
+  off: {
+    name: 'خاموش',
+    bpm: 100,
+  },
+};
+
 class SoundFX {
   constructor() {
     this.ctx = null;
+    this.master = null;
+    this.sfxBus = null;
+    this.musicBus = null;
     this.enabled = save.audioEnabled;
+    this.trackId = save.musicTrack || 'shuto';
+    this.musicStep = 0;
+    this.musicAccum = 0;
   }
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
+      if (!AC) return;
+      this.ctx = new AC();
+      // Clean mastering bus with gentle compressor to prevent clipping on phone speakers (ZERO noise/hiss!)
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.knee.value = 18;
+      comp.ratio.value = 3;
+      comp.connect(this.ctx.destination);
+
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.85;
+      this.master.connect(comp);
+
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.gain.value = this.enabled ? 0.9 : 0;
+      this.sfxBus.connect(this.master);
+
+      // Silky low-pass filter on music bus for warm studio sound
+      const musicFilter = this.ctx.createBiquadFilter();
+      musicFilter.type = 'lowpass';
+      musicFilter.frequency.value = 2600;
+      musicFilter.Q.value = 0.5;
+      musicFilter.connect(this.master);
+
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.gain.value = this.trackId === 'off' ? 0 : 0.42;
+      this.musicBus.connect(musicFilter);
     }
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
   }
-  tone(freq, endFreq, dur, type = 'sine', vol = 0.08, delay = 0) {
-    if (!this.enabled || !this.ctx) return;
+  setSfxEnabled(on) {
+    this.enabled = on;
+    if (this.sfxBus && this.ctx) {
+      this.sfxBus.gain.setTargetAtTime(on ? 0.9 : 0, this.ctx.currentTime, 0.04);
+    }
+  }
+  setMusicTrack(id) {
+    this.trackId = MUSIC_TRACKS[id] ? id : 'off';
+    this.musicStep = 0;
+    this.musicAccum = 0;
+    if (this.musicBus && this.ctx) {
+      this.musicBus.gain.setTargetAtTime(this.trackId === 'off' ? 0 : 0.42, this.ctx.currentTime, 0.08);
+    }
+  }
+  tone(freq, endFreq, dur, type = 'sine', vol = 0.08, delay = 0, bus = null) {
+    const dest = bus || this.sfxBus;
+    if (!this.ctx || !dest) return;
+    if (!bus && !this.enabled) return;
     const t = this.ctx.currentTime + delay;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, t);
-    if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    osc.frequency.setValueAtTime(Math.max(20, freq), t);
+    if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), t + dur);
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.linearRampToValueAtTime(vol, t + 0.012);
+    gain.gain.linearRampToValueAtTime(vol, t + Math.min(0.015, dur * 0.25));
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(dest);
     osc.start(t);
-    osc.stop(t + dur + 0.02);
+    osc.stop(t + dur + 0.03);
   }
   coin(combo = 0) {
-    const base = 660 + Math.min(combo, 12) * 32;
-    this.tone(base, base * 1.45, 0.1, 'triangle', 0.07);
-    this.tone(base * 1.5, base * 1.82, 0.08, 'sine', 0.04, 0.045);
+    const base = 698 + Math.min(combo, 10) * 28;
+    this.tone(base, base * 1.25, 0.09, 'sine', 0.07);
+    this.tone(base * 1.5, base * 1.5, 0.11, 'triangle', 0.038, 0.04);
   }
-  jump() { this.tone(240, 560, 0.14, 'sine', 0.08); }
-  slide() { this.tone(360, 120, 0.13, 'triangle', 0.06); }
-  lane() { this.tone(320, 410, 0.055, 'sine', 0.04); }
+  jump() { this.tone(250, 520, 0.13, 'sine', 0.065); }
+  slide() { this.tone(310, 130, 0.12, 'triangle', 0.055); }
+  lane() { this.tone(340, 420, 0.05, 'sine', 0.035); }
   powerup() {
-    this.tone(440, 880, 0.14, 'triangle', 0.08);
-    this.tone(660, 1320, 0.18, 'sine', 0.06, 0.08);
+    this.tone(440, 659, 0.12, 'triangle', 0.065, 0);
+    this.tone(659, 880, 0.14, 'triangle', 0.055, 0.07);
+    this.tone(880, 1175, 0.18, 'sine', 0.05, 0.14);
   }
   win() {
-    this.tone(523, 659, 0.16, 'triangle', 0.09, 0);
-    this.tone(659, 784, 0.16, 'triangle', 0.09, 0.14);
-    this.tone(784, 1046, 0.34, 'sine', 0.1, 0.28);
+    this.tone(523.25, 523.25, 0.14, 'triangle', 0.08, 0);
+    this.tone(659.25, 659.25, 0.14, 'triangle', 0.08, 0.13);
+    this.tone(783.99, 783.99, 0.14, 'triangle', 0.08, 0.26);
+    this.tone(1046.5, 1046.5, 0.36, 'sine', 0.09, 0.39);
   }
   boardBreak() {
-    this.tone(280, 60, 0.32, 'sawtooth', 0.1);
-    this.tone(520, 140, 0.22, 'triangle', 0.07);
+    this.tone(240, 68, 0.26, 'triangle', 0.1);
+    this.tone(460, 160, 0.18, 'sine', 0.055);
   }
   crash() {
-    this.tone(180, 38, 0.42, 'sawtooth', 0.12);
-    this.tone(95, 28, 0.48, 'square', 0.06);
+    this.tone(150, 42, 0.36, 'triangle', 0.12);
+    this.tone(92, 34, 0.42, 'sine', 0.08);
   }
-  beatTick(step) {
-    if (!this.enabled || !this.ctx) return;
-    // Soft warm synthwave bass pulse (non-fatiguing background groove)
-    const notes = [82.41, 82.41, 98.0, 73.42];
-    const freq = notes[Math.floor(step / 2) % notes.length];
-    if (step % 2 === 0) this.tone(freq, freq * 0.92, 0.18, 'triangle', 0.032);
-    else this.tone(freq * 4, freq * 2, 0.06, 'sine', 0.014);
+  updateMusic(dt, active) {
+    if (!this.ctx || !this.musicBus || this.trackId === 'off' || !active) {
+      if (this.musicBus && this.ctx) {
+        this.musicBus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+      }
+      return;
+    }
+    this.musicBus.gain.setTargetAtTime(0.42, this.ctx.currentTime, 0.12);
+    const tr = MUSIC_TRACKS[this.trackId];
+    const stepDur = (60 / tr.bpm) / 2; // crisp 8th-note grid
+    this.musicAccum += dt;
+    if (this.musicAccum < stepDur) return;
+    this.musicAccum -= stepDur;
+
+    const s = this.musicStep % 16;
+    // Kick (pure pitched sine sweep — punchy, ZERO hiss!)
+    if (tr.kickSteps.includes(s)) {
+      this.tone(148, 44, 0.14, 'sine', 0.24, 0, this.musicBus);
+    }
+    // Bassline
+    const bassFreq = tr.bass[s];
+    if (bassFreq > 0) {
+      this.tone(bassFreq, bassFreq * 0.99, stepDur * 1.45, tr.waveBass, 0.16, 0, this.musicBus);
+    }
+    // Arpeggio sparkle
+    const arpFreq = tr.arp[s];
+    if (arpFreq > 0) {
+      this.tone(arpFreq, arpFreq, stepDur * 0.72, 'triangle', 0.048, 0, this.musicBus);
+    }
+    // Melody lead
+    const leadFreq = tr.lead[s];
+    if (leadFreq > 0) {
+      this.tone(leadFreq, leadFreq, stepDur * 1.5, tr.waveLead, 0.072, 0, this.musicBus);
+    }
+    // Soft warm chord pad on every bar change
+    if (s % 4 === 0) {
+      const pFreq = tr.padFreqs[Math.floor(s / 4)];
+      this.tone(pFreq, pFreq, stepDur * 3.8, 'sine', 0.042, 0, this.musicBus);
+      this.tone(pFreq * 1.5, pFreq * 1.5, stepDur * 3.8, 'sine', 0.025, 0, this.musicBus);
+    }
+    this.musicStep += 1;
   }
-  initAmbience() {
-    if (!this.ctx || this.ambGain) return;
-    const len = this.ctx.sampleRate * 2;
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    src.loop = true;
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 1100;
-    filter.Q.value = 0.7;
-    const gain = this.ctx.createGain();
-    gain.gain.value = 0;
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.ctx.destination);
-    src.start();
-    this.ambGain = gain;
-    this.ambFilter = filter;
-  }
-  updateAmbience(active, rainAmt, speedRatio) {
-    if (!this.ctx) return;
-    if (!this.ambGain) this.initAmbience();
-    if (!this.ambGain) return;
-    const targetVol = this.enabled && active ? Math.min(0.038, rainAmt * 0.025 + speedRatio * 0.018) : 0;
-    this.ambGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.18);
-    this.ambFilter.frequency.setTargetAtTime(800 + speedRatio * 950, this.ctx.currentTime, 0.2);
+  updateAmbience() {
+    // Removed white-noise hiss buffer completely for clean crystal-clear audio!
   }
 }
 const sfx = new SoundFX();
@@ -2525,6 +2628,7 @@ function triggerHit(impactPos, fatal = false) {
 
 function togglePause() {
   if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
+  sfx.updateMusic(dt, state === 'playing');
 
   if (state === 'playing') {
     state = 'paused';
@@ -2556,6 +2660,7 @@ function exitPhotoMode() {
   photoBar.classList.add('hidden');
   state = prevState === 'playing' ? 'playing' : 'menu';
   if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
+  sfx.updateMusic(dt, state === 'playing');
 
   if (state === 'playing') {
     hud.classList.remove('hidden');
@@ -2690,6 +2795,7 @@ function animate(now) {
   }
 
   if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
+  sfx.updateMusic(dt, state === 'playing');
 
   if (state === 'playing') {
     const activeBoard = activeBoardTimer > 0 ? getActiveBoard() : null;
@@ -2726,12 +2832,7 @@ function animate(now) {
       ghostGroup.visible = false;
     }
 
-    // Gentle rhythmic synthwave pulse synced loosely to speed
-    beatTimer -= dt;
-    if (beatTimer <= 0) {
-      sfx.beatTick(beatStep++);
-      beatTimer = Math.max(0.24, 0.36 - (speed - 17) * 0.004);
-    }
+    // Music sequencer handles groove cleanly without white-noise hiss or overlapping beat ticks!
 
     // Wet-asphalt sneaker splash droplets while sprinting on ground
     if (playerY <= groundY + 0.08 && !isSliding && groundY === 0) {
@@ -3147,6 +3248,38 @@ function animate(now) {
 }
 
 /* ---------- Events ---------- */
+function syncMusicUI() {
+  const id = save.musicTrack || 'shuto';
+  const tr = MUSIC_TRACKS[id] || MUSIC_TRACKS.shuto;
+  document.querySelectorAll('[data-music]').forEach((el) => el.classList.toggle('active', el.dataset.music === id));
+  const btnHud = document.getElementById('btn-music');
+  if (btnHud) btnHud.classList.toggle('muted', id === 'off');
+  const btnPause = document.getElementById('btn-pause-music');
+  if (btnPause) btnPause.textContent = id === 'off' ? '🔇 موزیک: خاموش' : `🎵 موزیک: ${tr.name}`;
+}
+
+function setMusicTrack(id) {
+  sfx.unlock();
+  save.musicTrack = MUSIC_TRACKS[id] ? id : 'off';
+  persistSave();
+  sfx.setMusicTrack(save.musicTrack);
+  syncMusicUI();
+  const tr = MUSIC_TRACKS[save.musicTrack];
+  showToast(save.musicTrack === 'off' ? 'موزیک خاموش شد 🔇' : `🎵 ${tr.name}`);
+}
+
+function cycleMusicTrack() {
+  const curIdx = MUSIC_ORDER.indexOf(save.musicTrack || 'shuto');
+  const next = MUSIC_ORDER[(curIdx + 1) % MUSIC_ORDER.length];
+  setMusicTrack(next);
+}
+
+document.querySelectorAll('[data-music]').forEach((btn) => {
+  btn.addEventListener('click', () => setMusicTrack(btn.dataset.music));
+});
+document.getElementById('btn-music').addEventListener('click', cycleMusicTrack);
+document.getElementById('btn-pause-music').addEventListener('click', cycleMusicTrack);
+
 document.querySelectorAll('[data-mood]').forEach((btn) => {
   btn.addEventListener('click', () => {
     save.moodMode = btn.dataset.mood;
@@ -3275,7 +3408,7 @@ function bindSwitch(id, initial, onChange) {
     persistSave();
   });
 }
-bindSwitch('toggle-audio', save.audioEnabled, (v) => { save.audioEnabled = v; sfx.enabled = v; });
+bindSwitch('toggle-audio', save.audioEnabled, (v) => { save.audioEnabled = v; sfx.setSfxEnabled(v); });
 bindSwitch('toggle-facing', save.flip180, (v) => { save.flip180 = v; });
 bindSwitch('toggle-pad', save.showTouchPad, (v) => {
   save.showTouchPad = v;
@@ -3303,6 +3436,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (k === 'p') return enterPhotoMode();
+  if (k === 'm') return cycleMusicTrack();
   const anyModalOpen = [levelsOverlay, shopOverlay, missionsOverlay, leaderboardOverlay, charsOverlay, exitOverlay, settingsDrawer].some((el) => !el.classList.contains('hidden'));
   if ((k === 'enter' || k === ' ') && !anyModalOpen && (state === 'menu' || state === 'gameover')) return startRun(runMode);
   if (state !== 'playing') return;
@@ -3420,6 +3554,7 @@ window.addEventListener('popstate', () => {
     return pushGuardState();
   }
   if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
+  sfx.updateMusic(dt, state === 'playing');
 
   if (state === 'playing') {
     togglePause();
@@ -3459,6 +3594,7 @@ if ('serviceWorker' in navigator) {
 /* ---------- Sync Saved Settings UI on Boot ---------- */
 document.querySelectorAll('[data-mood]').forEach((el) => el.classList.toggle('active', el.dataset.mood === save.moodMode));
 document.querySelectorAll('[data-cam]').forEach((el) => el.classList.toggle('active', el.dataset.cam === save.cameraMode));
+syncMusicUI();
 
 /* ---------- Boot ---------- */
 loadCharacter();

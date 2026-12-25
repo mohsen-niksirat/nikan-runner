@@ -262,6 +262,7 @@ html, body {
 }
 .icon-btn:active { transform: scale(0.9); }
 .icon-btn.small { width: 30px; height: 30px; font-size: 0.85rem; }
+.icon-btn.muted { opacity: 0.48; border-style: dashed; }
 
 /* Menu Overlay — Clear center window for walking Nikan! */
 .overlay {
