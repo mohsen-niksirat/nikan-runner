@@ -78,6 +78,7 @@ import {
 } from '../systems/collectibles.js';
 import {
   getProgressionSpeed,
+  getEffectiveGround,
   moveLane,
   doJump,
   doSlide,
@@ -157,7 +158,8 @@ export function startRun(mode = rt.runMode) {
   rt.boardsOwned = save.boardStock;
   applyEquippedBoardStyle();
   hoverboardGroup.visible = false;
-  hoverboardGroup.rotation.z = 0;
+  hoverboardGroup.rotation.set(0, 0, 0);
+  characterAnchor.position.set(0, 0, 0);
   jetpackGroup.visible = false;
   jetpackGroup.rotation.x = 0;
   resetPoseWeights();
@@ -379,7 +381,8 @@ export function returnToMenu() {
   rt.groundY = 0;
   rt.isSliding = false;
   hoverboardGroup.visible = false;
-  hoverboardGroup.rotation.z = 0;
+  hoverboardGroup.rotation.set(0, 0, 0);
+  characterAnchor.position.set(0, 0, 0);
   rt.jetpackTimer = 0;
   jetpackGroup.visible = false;
   jetpackGroup.rotation.x = 0;
@@ -633,8 +636,10 @@ function animate(now) {
       hoverboardGroup,
       rt,
       !!animCtx.animActions.slide,
-      save.flip180
+      save.flip180,
+      getEffectiveGround()
     );
+    characterAnchor.position.set(0, poseOffsets.offsetY || 0, poseOffsets.offsetZ || 0);
     characterAnchor.rotation.y = (isAirborne ? baseRotY : baseRotY - dx * 0.14) + poseOffsets.extraRotY;
     characterAnchor.rotation.z = (isAirborne ? 0 : -dx * 0.1) + recoilZ + poseOffsets.extraRotZ;
     if (isAirborne && !animCtx.animActions.jump && rt.jetpackTimer <= 0 && rt.activeBoardTimer <= 0) {
@@ -664,6 +669,7 @@ function animate(now) {
     shadowMesh.position.set(rt.playerX, 0.025, 0);
     shadowMesh.scale.setScalar(1);
     shadowMesh.material.opacity = 0.52;
+    characterAnchor.position.set(0, 0, 0);
     characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0);
     characterAnchor.scale.set(1, 1, 1);
 
@@ -694,6 +700,7 @@ function animate(now) {
     shadowMesh.position.set(0, 0.025, 0);
     shadowMesh.scale.setScalar(1);
     shadowMesh.material.opacity = 0.52;
+    characterAnchor.position.set(0, 0, 0);
     characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0);
     characterAnchor.scale.set(1, 1, 1);
     rt.menuPullTime += dt;

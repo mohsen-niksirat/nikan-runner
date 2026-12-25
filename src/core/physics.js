@@ -20,7 +20,12 @@ function hintLockedAction(onToast) {
   const now = performance.now();
   if (now - _boardHintAt < 1600) return;
   _boardHintAt = now;
-  onToast(rt.jetpackTimer > 0 ? 'روی جت‌پک فقط تغییر لاین فعاله 🚀' : 'روی هاوربورد پرش و اسلاید غیرفعاله 🛹');
+  onToast('روی جت‌پک فقط تغییر لاین فعاله 🚀');
+}
+
+export function getEffectiveGround() {
+  const boardHoverY = rt.activeBoardTimer > 0 ? (getActiveBoard().id === 'sky' && !rt.isSliding ? 1.15 : 0.22) : 0;
+  return rt.jetpackTimer > 0 ? 4.1 : Math.max(rt.groundY, boardHoverY);
 }
 
 export function getProgressionSpeed(atDistance = rt.distance) {
@@ -47,16 +52,21 @@ export function moveLane(dir) {
 
 export function doJump(onToast) {
   if (rt.state !== 'playing') return;
-  if (rt.activeBoardTimer > 0 || rt.jetpackTimer > 0) {
+  if (rt.jetpackTimer > 0) {
     hintLockedAction(onToast);
     return;
   }
-  if (rt.playerY <= rt.groundY + 0.08) {
+  const ground = getEffectiveGround();
+  if (rt.playerY <= ground + 0.12) {
     rt.isSliding = false;
     rt.slideTimer = 0;
     rt.playerVelY = rt.sneakerTimer > 0 ? SUPER_JUMP_VEL : JUMP_VEL;
     sfx.jump();
-    if (animCtx.isRigged && animCtx.animActions.jump) {
+    if (rt.activeBoardTimer > 0) {
+      // Crisp ollie spark burst under the deck; procedural grab/tuck handles the pose!
+      _vImpact.set(rt.playerX, rt.playerY + 0.12, 0.25);
+      spawnBurst(_vImpact, getActiveBoard().glowColor, 10, 6.0);
+    } else if (animCtx.isRigged && animCtx.animActions.jump) {
       const ch = getActiveChar();
       playAnim('jump', ch.jumpTimeScale || 1.32, 0.06);
       if (ch.jumpStartSec) animCtx.animActions.jump.time = ch.jumpStartSec;
@@ -68,16 +78,22 @@ export function doJump(onToast) {
 
 export function doSlide(onToast) {
   if (rt.state !== 'playing') return;
-  if (rt.activeBoardTimer > 0 || rt.jetpackTimer > 0) {
+  if (rt.jetpackTimer > 0) {
     hintLockedAction(onToast);
     return;
   }
   if (rt.isSliding) return;
-  if (rt.playerY > rt.groundY + 0.25) rt.playerVelY = Math.min(rt.playerVelY, -32);
+  const ground = getEffectiveGround();
+  if (rt.playerY > ground + 0.25) rt.playerVelY = Math.min(rt.playerVelY, -32);
   rt.isSliding = true;
-  rt.slideTimer = 0.46;
+  rt.slideTimer = rt.activeBoardTimer > 0 ? 0.56 : 0.46;
   sfx.slide();
-  if (animCtx.isRigged && animCtx.animActions.slide) playAnim('slide', 1.55, 0.06);
+  if (rt.activeBoardTimer > 0) {
+    _vImpact.set(rt.playerX, rt.playerY + 0.18, 0.35);
+    spawnBurst(_vImpact, getActiveBoard().glowColor, 8, 5.2);
+  } else if (animCtx.isRigged && animCtx.animActions.slide) {
+    playAnim('slide', 1.55, 0.06);
+  }
 }
 
 export function activateBoard({ onToast, onBoardCount }) {
@@ -174,7 +190,7 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
     rt.slideTimer -= dt;
     if (rt.slideTimer <= 0) {
       rt.isSliding = false;
-      if (animCtx.isRigged && rt.playerY <= rt.groundY + 0.08) playAnim('run', 1.0, 0.14);
+      if (animCtx.isRigged && rt.activeBoardTimer <= 0 && rt.playerY <= rt.groundY + 0.08) playAnim('run', 1.0, 0.14);
     }
   }
 
@@ -204,14 +220,22 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
     }
   }
 
-  const boardHoverY = rt.activeBoardTimer > 0 ? (getActiveBoard().id === 'sky' ? 1.15 : 0.22) : 0;
-  const effectiveGround = rt.jetpackTimer > 0 ? 4.1 : Math.max(rt.groundY, boardHoverY);
+  const effectiveGround = getEffectiveGround();
   if (rt.jetpackTimer > 0) {
     rt.playerY += (4.1 - rt.playerY) * (1 - Math.exp(-dt * 6));
     rt.playerVelY = 0;
-  } else if (rt.activeBoardTimer > 0 && rt.playerY <= effectiveGround + 0.3) {
-    rt.playerY += (effectiveGround - rt.playerY) * (1 - Math.exp(-dt * 12));
+  } else if (rt.activeBoardTimer > 0 && rt.playerVelY <= 0 && rt.playerY <= effectiveGround + 0.3) {
+    if (rt.playerVelY < -6) {
+      _vImpact.set(rt.playerX, effectiveGround + 0.12, 0.2);
+      spawnBurst(_vImpact, getActiveBoard().glowColor, 9, 5.4);
+      sfx.land();
+    }
+    rt.playerY += (effectiveGround - rt.playerY) * (1 - Math.exp(-dt * 14));
     rt.playerVelY = 0;
+    if (rt.jumpBuffer > 0) {
+      rt.jumpBuffer = 0;
+      doJump();
+    }
   } else {
     rt.playerVelY += GRAVITY * dt;
     rt.playerY += rt.playerVelY * dt;
@@ -219,7 +243,7 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
       const landed = rt.playerVelY < -6 && !rt.isSliding;
       if (landed) {
         _vImpact.set(rt.playerX, effectiveGround + 0.08, 0.1);
-        spawnBurst(_vImpact, 0xc4efff, 8, 5.2);
+        spawnBurst(_vImpact, rt.activeBoardTimer > 0 ? getActiveBoard().glowColor : 0xc4efff, 8, 5.2);
         sfx.land();
       }
       rt.playerY = effectiveGround;
@@ -234,7 +258,7 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
     }
   }
 
-  const playerH = rt.isSliding ? 0.78 : 1.6;
+  const playerH = rt.isSliding ? 0.74 : 1.6;
   if (rt.jetpackTimer <= 0) {
     const boardObj = rt.activeBoardTimer > 0 ? getActiveBoard() : null;
     for (const o of obstacles) {

@@ -141,7 +141,7 @@ const OVERLAY_TEMPLATE = `
         <button id="btn-close-shop" class="icon-btn small" aria-label="بستن">✕</button>
       </div>
       <div class="shop-bank">موجودی: <strong>🐻 <span id="shop-coins" class="mono">0</span></strong></div>
-      <h3 class="shop-sec">هاوربوردها (روی بورد پرش و اسلاید غیرفعال است)</h3>
+      <h3 class="shop-sec">هاوربوردها (پرش آلی + اسلاید خوابیده روی بورد!)</h3>
       <div id="boards-grid" class="shop-grid"></div>
       <h3 class="shop-sec">ارتقای قدرت‌ها</h3>
       <div id="upgrades-grid" class="shop-list"></div>

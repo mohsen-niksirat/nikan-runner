@@ -27,6 +27,8 @@ const _vAxis = new THREE.Vector3();
 const poseState = {
   jetpack: 0,
   board: 0,
+  boardSlide: 0,
+  boardJump: 0,
   slide: 0,
 };
 
@@ -109,6 +111,8 @@ function yawBoneModel(bone, model, yawRad, weight) {
 export function resetPoseWeights() {
   poseState.jetpack = 0;
   poseState.board = 0;
+  poseState.boardSlide = 0;
+  poseState.boardJump = 0;
   poseState.slide = 0;
 }
 
@@ -123,11 +127,12 @@ export function applyProceduralPose(
   hoverboardGroup,
   rt,
   hasSlideClip,
-  flip180
+  flip180,
+  effectiveGround = rt.groundY
 ) {
   if (!model || rt.state !== 'playing') {
     resetPoseWeights();
-    return { extraRotX: 0, extraRotY: 0, extraRotZ: 0 };
+    return { extraRotX: 0, extraRotY: 0, extraRotZ: 0, offsetY: 0, offsetZ: 0 };
   }
 
   const rig = getRigBones(model);
@@ -135,16 +140,24 @@ export function applyProceduralPose(
   const blendOut = 1 - Math.exp(-dt * 10);
 
   const wantJet = rt.jetpackTimer > 0 ? 1 : 0;
-  const wantBoard = !wantJet && rt.activeBoardTimer > 0 ? 1 : 0;
-  const wantSlide = !wantJet && !wantBoard && rt.isSliding && !hasSlideClip ? 1 : 0;
+  const onBoard = !wantJet && rt.activeBoardTimer > 0;
+  const wantBoardSlide = onBoard && rt.isSliding ? 1 : 0;
+  const wantBoardJump = onBoard && !rt.isSliding && rt.playerY > effectiveGround + 0.14 ? 1 : 0;
+  const wantBoard = onBoard && !rt.isSliding ? 1 : 0;
+  const wantSlide = !wantJet && !onBoard && rt.isSliding && !hasSlideClip ? 1 : 0;
 
   poseState.jetpack += (wantJet - poseState.jetpack) * (wantJet ? blendIn : blendOut);
-  poseState.board += (wantBoard - poseState.board) * (wantBoard ? blendIn : blendOut);
+  poseState.board += (wantBoard - poseState.board) * (wantBoard ? blendIn : 1 - Math.exp(-dt * 16));
+  poseState.boardSlide +=
+    (wantBoardSlide - poseState.boardSlide) * (wantBoardSlide ? 1 - Math.exp(-dt * 20) : blendOut);
+  poseState.boardJump += (wantBoardJump - poseState.boardJump) * (wantBoardJump ? 1 - Math.exp(-dt * 16) : blendOut);
   poseState.slide += (wantSlide - poseState.slide) * (wantSlide ? 1 - Math.exp(-dt * 18) : blendOut);
 
   let extraRotX = 0;
   let extraRotY = 0;
   const extraRotZ = 0;
+  let offsetY = 0;
+  let offsetZ = 0;
 
   // 1) Superman Jetpack Horizontal Flight (Right arm punched straight ahead!)
   if (poseState.jetpack > 0.01) {
@@ -174,23 +187,46 @@ export function applyProceduralPose(
     );
   }
 
-  // 2) Snowboard / Hoverboard Sideways Carving Stance
+  // 2) Snowboard / Hoverboard Sideways Carving Stance (+ Ollie Grab Jump!)
   if (poseState.board > 0.01) {
     const w = poseState.board;
+    const jw = poseState.boardJump;
     extraRotY += 1.02 * w; // Turn torso sideways like a real snowboarder!
-    // Athletic bent-knee stance planted on front & back of deck
-    aimBone(rig.lUpLeg, rig.lLeg, model, 0.18, -0.78, 0.58, w);
-    aimBone(rig.lLeg, rig.lFoot, model, 0.1, -0.92, -0.36, w);
-    aimBone(rig.rUpLeg, rig.rLeg, model, -0.18, -0.78, -0.56, w);
-    aimBone(rig.rLeg, rig.rFoot, model, -0.1, -0.92, -0.36, w);
-    // Arms wide out for balance
-    aimBone(rig.lArm, rig.lFore, model, 0.65, -0.35, 0.66, w);
-    aimBone(rig.lFore, rig.lHand, model, 0.72, -0.15, 0.66, w);
-    aimBone(rig.rArm, rig.rFore, model, -0.65, -0.35, -0.66, w);
-    aimBone(rig.rFore, rig.rHand, model, -0.72, -0.15, -0.66, w);
+    // Athletic bent-knee stance planted on front & back of deck (tucks higher during ollie jump!)
+    const kneeDrop = -0.78 + jw * 0.34;
+    aimBone(rig.lUpLeg, rig.lLeg, model, 0.18, kneeDrop, 0.58, w);
+    aimBone(rig.lLeg, rig.lFoot, model, 0.1, -0.92, -0.36 - jw * 0.25, w);
+    aimBone(rig.rUpLeg, rig.rLeg, model, -0.18, kneeDrop, -0.56, w);
+    aimBone(rig.rLeg, rig.rFoot, model, -0.1, -0.92, -0.36 - jw * 0.25, w);
+    // Arms wide out for balance; right hand reaches down toward deck rail on ollie grab!
+    aimBone(rig.lArm, rig.lFore, model, 0.65, -0.35 + jw * 0.48, 0.66, w);
+    aimBone(rig.lFore, rig.lHand, model, 0.72, -0.15 + jw * 0.35, 0.66, w);
+    aimBone(rig.rArm, rig.rFore, model, -0.65 + jw * 0.22, -0.35 - jw * 0.42, -0.66 + jw * 0.45, w);
+    aimBone(rig.rFore, rig.rHand, model, -0.72 + jw * 0.35, -0.15 - jw * 0.38, -0.66 + jw * 0.55, w);
     // Rotate head back forward so eyes watch the incoming obstacles!
     yawBoneModel(rig.neck, model, -0.55, w);
     yawBoneModel(rig.head, model, -0.48, w);
+    extraRotX += 0.18 * jw;
+  }
+
+  // 2b) Hoverboard Lie-Flat Slide (aerodynamic prone tuck flush along the deck!)
+  if (poseState.boardSlide > 0.01) {
+    const w = poseState.boardSlide;
+    extraRotX += 1.32 * w; // Lay flat forward along the hoverboard length!
+    offsetY += 0.25 * w; // Hover cleanly right on top of the board deck surface
+    offsetZ += 0.72 * w; // Center torso directly over deck middle (feet on tail, head over nose)
+    // Arms reach forward & DOWN (+Z local = toward deck!) gripping the front edges of the board!
+    aimBone(rig.lArm, rig.lFore, model, 0.36, 0.86, 0.34, w);
+    aimBone(rig.lFore, rig.lHand, model, 0.16, 0.8, 0.56, w);
+    aimBone(rig.rArm, rig.rFore, model, -0.36, 0.86, 0.34, w);
+    aimBone(rig.rFore, rig.rHand, model, -0.16, 0.8, 0.56, w);
+    // Legs straight together resting over the tail
+    aimBone(rig.lUpLeg, rig.lLeg, model, 0.08, -0.98, -0.04, w);
+    aimBone(rig.lLeg, rig.lFoot, model, 0.06, -0.98, -0.1, w);
+    aimBone(rig.rUpLeg, rig.rLeg, model, -0.08, -0.98, -0.04, w);
+    aimBone(rig.rLeg, rig.rFoot, model, -0.06, -0.98, -0.1, w);
+    // Lift head up so runner keeps eyes forward under the overhead gate (-Z local = up when pitched +X)!
+    aimBone(rig.neck, rig.head, model, 0.0, 0.86, -0.5, w * 0.95);
   }
 
   // 3) Crisp Parkour / Baseball Slide (fixes Fereshteh Bean missing slide.glb!)
@@ -223,14 +259,17 @@ export function applyProceduralPose(
     yawBoneModel(rig.head, model, dirSign * -0.34, turnWeight);
   }
 
-  // Hoverboard deck carve roll (stays pointing straight down the track)
+  // Hoverboard deck carve roll + dynamic ollie pitch on jump!
   if (hoverboardGroup && hoverboardGroup.visible) {
+    const targetPitch =
+      poseState.boardJump > 0.05 ? THREE.MathUtils.clamp(rt.playerVelY * 0.032, -0.26, 0.34) * poseState.boardJump : 0;
+    hoverboardGroup.rotation.x = THREE.MathUtils.lerp(hoverboardGroup.rotation.x, targetPitch, 1 - Math.exp(-dt * 16));
     hoverboardGroup.rotation.z = THREE.MathUtils.lerp(
       hoverboardGroup.rotation.z,
-      -(rt.lastDx || 0) * 0.12,
+      -(rt.lastDx || 0) * 0.14,
       1 - Math.exp(-dt * 14)
     );
   }
 
-  return { extraRotX, extraRotY, extraRotZ };
+  return { extraRotX, extraRotY, extraRotZ, offsetY, offsetZ };
 }
