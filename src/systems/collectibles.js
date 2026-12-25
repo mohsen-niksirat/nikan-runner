@@ -10,6 +10,7 @@ import { rt } from '../core/state.js';
 import { sfx } from './audio.js';
 import { getPropTeddyTemplate, getTeddyTemplateVersion } from './obstacles.js';
 import { getProgressionSpeed } from '../core/physics.js';
+import { computeComboMultiplier, computeCoinScore } from '../core/scoring.js';
 
 export const coins = [];
 export const powerups = [];
@@ -83,9 +84,9 @@ export function spawnCoinLine(lane, startZ, count, spacing = 2.0, arc = false, b
     const g = Math.abs(GRAVITY);
     const tAir = (2 * JUMP_VEL) / g;
     const peakH = (JUMP_VEL * JUMP_VEL) / (2 * g);
-    const arcLen = Math.max(6.8, progSpd * tAir * 0.90);
+    const arcLen = Math.max(6.8, progSpd * tAir * 0.9);
     const step = count > 1 ? arcLen / (count - 1) : 0;
-    const centerStart = startZ - (count > 1 ? (step * (count - 1)) * 0.5 : 0);
+    const centerStart = startZ - (count > 1 ? step * (count - 1) * 0.5 : 0);
     const startOffset = centerStart + arcLen * 0.5;
     for (let i = 0; i < count; i++) {
       const u = count > 1 ? i / (count - 1) : 0.5;
@@ -154,8 +155,8 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
       rt.runCoins += 1;
       save.stats.totalCollected = (save.stats.totalCollected || 0) + 1;
       rt.comboTimer = chPerk === 'combo_longer' ? 3.8 : 2.6;
-      rt.multiplier = Math.min(8, 1 + Math.floor(rt.runCoins / 15));
-      rt.score += 25 * rt.multiplier;
+      rt.multiplier = computeComboMultiplier(rt.runCoins);
+      rt.score += computeCoinScore(rt.multiplier);
       sfx.coin(rt.multiplier);
       haptic(8);
       spawnBurst(c.position, 0xffd15c, 7, 5);

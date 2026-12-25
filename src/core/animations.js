@@ -39,7 +39,9 @@ export function setAnimationUIHooks(hooks) {
 
 export function filterClipForModel(clip, model) {
   const validNames = new Set();
-  model.traverse((obj) => { if (obj.name) validNames.add(obj.name); });
+  model.traverse((obj) => {
+    if (obj.name) validNames.add(obj.name);
+  });
   const kept = clip.tracks.filter((tr) => {
     const nodeName = tr.name.split('.')[0];
     return validNames.has(nodeName);
@@ -48,9 +50,8 @@ export function filterClipForModel(clip, model) {
 }
 
 export function stripRootDrift(clip, yawOffsetRad = 0) {
-  const qOffset = yawOffsetRad !== 0
-    ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad)
-    : null;
+  const qOffset =
+    yawOffsetRad !== 0 ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad) : null;
   const qTmp = new THREE.Quaternion();
 
   clip.tracks.forEach((track) => {
@@ -157,7 +158,12 @@ function normalizeCharacterModel(model, targetHeight) {
 export function ensureMissingClips(activeChar, entry, token) {
   const extraClips = [
     { key: 'walk', url: activeChar.modelWalk, once: false, yawOffset: 0 },
-    { key: 'jump', url: activeChar.modelJump, once: true, yawOffset: ((activeChar.jumpYawOffsetDeg || 0) * Math.PI) / 180 },
+    {
+      key: 'jump',
+      url: activeChar.modelJump,
+      once: true,
+      yawOffset: ((activeChar.jumpYawOffsetDeg || 0) * Math.PI) / 180,
+    },
     { key: 'slide', url: activeChar.modelSlide, once: true, yawOffset: 0 },
     { key: 'dance', url: activeChar.modelDance, once: false, yawOffset: 0 },
   ].filter((c) => !!c.url && !entry.clips[c.key]);
@@ -197,13 +203,15 @@ function mountCachedCharacter(activeChar, entry, isSwap, token) {
     animCtx.mixer.stopAllAction();
     animCtx.mixer = null;
   }
-  Object.keys(animCtx.animActions).forEach((k) => { delete animCtx.animActions[k]; });
+  Object.keys(animCtx.animActions).forEach((k) => {
+    delete animCtx.animActions[k];
+  });
   animCtx.activeAction = null;
   characterAnchor.clear();
 
   animCtx.characterModel = entry.model;
   animCtx.characterBaseY = entry.baseY;
-  characterAnchor.rotation.y = rt.state === 'menu' ? (save.flip180 ? Math.PI : 0) : (save.flip180 ? 0 : Math.PI);
+  characterAnchor.rotation.y = rt.state === 'menu' ? (save.flip180 ? Math.PI : 0) : save.flip180 ? 0 : Math.PI;
   characterAnchor.add(entry.model);
 
   if (entry.clips.run) {
@@ -218,7 +226,7 @@ function mountCachedCharacter(activeChar, entry, isSwap, token) {
       }
       animCtx.animActions[key] = action;
     });
-    const initialAnim = (rt.state === 'menu' && animCtx.animActions.walk) ? 'walk' : 'run';
+    const initialAnim = rt.state === 'menu' && animCtx.animActions.walk ? 'walk' : 'run';
     playAnim(initialAnim, initialAnim === 'walk' ? 1.08 : 1.0, 0.05);
     uiHooks.onRigStatus(`${activeChar.name}: ${Object.keys(animCtx.animActions).length} انیمیشن (آماده ✓)`);
     ensureMissingClips(activeChar, entry, token);
@@ -249,7 +257,9 @@ export function loadCharacter(isSwap = false) {
       animCtx.mixer.stopAllAction();
       animCtx.mixer = null;
     }
-    Object.keys(animCtx.animActions).forEach((k) => { delete animCtx.animActions[k]; });
+    Object.keys(animCtx.animActions).forEach((k) => {
+      delete animCtx.animActions[k];
+    });
     animCtx.activeAction = null;
     animCtx.isRigged = false;
     characterAnchor.clear();
@@ -302,7 +312,10 @@ function schedulePrefetch(currentId) {
 
 export function prefetchNextCharacter(excludeId) {
   const unlocked = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault && c.modelRun);
-  const curIdx = Math.max(0, unlocked.findIndex((c) => c.id === excludeId));
+  const curIdx = Math.max(
+    0,
+    unlocked.findIndex((c) => c.id === excludeId)
+  );
   // Prioritize immediate next and previous carousel characters so arrows never freeze!
   const ordered = [];
   for (let step = 1; step < unlocked.length; step++) {
@@ -342,8 +355,14 @@ export function ensureFamilyRival() {
     pick.modelRun,
     (gltf) => {
       animCtx.rivalLoading = false;
-      if (animCtx.rivalMixer) { animCtx.rivalMixer.stopAllAction(); animCtx.rivalMixer = null; }
-      if (animCtx.rivalModel) { ghostGroup.remove(animCtx.rivalModel); animCtx.rivalModel = null; }
+      if (animCtx.rivalMixer) {
+        animCtx.rivalMixer.stopAllAction();
+        animCtx.rivalMixer = null;
+      }
+      if (animCtx.rivalModel) {
+        ghostGroup.remove(animCtx.rivalModel);
+        animCtx.rivalModel = null;
+      }
       const model = gltf.scene;
       normalizeCharacterModel(model, pick.targetHeight);
       model.rotation.y = Math.PI;
@@ -362,6 +381,8 @@ export function ensureFamilyRival() {
       }
     },
     undefined,
-    () => { animCtx.rivalLoading = false; }
+    () => {
+      animCtx.rivalLoading = false;
+    }
   );
 }

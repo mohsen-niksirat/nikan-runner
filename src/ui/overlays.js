@@ -458,12 +458,16 @@ export function bindSwitch(id, initial, onChange) {
 
 export function renderLeaderboard() {
   const list = document.getElementById('leaderboard-list');
-  const rows = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault).map((ch) => {
-    const st = save.charStats[ch.id] || { bestScore: 0, runs: 0, wins: 0 };
-    return { name: ch.name, perk: ch.perkLabel || '', ...st };
-  }).sort((a, b) => b.bestScore - a.bestScore);
+  const rows = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault)
+    .map((ch) => {
+      const st = save.charStats[ch.id] || { bestScore: 0, runs: 0, wins: 0 };
+      return { name: ch.name, perk: ch.perkLabel || '', ...st };
+    })
+    .sort((a, b) => b.bestScore - a.bestScore);
   const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
-  list.innerHTML = rows.map((r, i) => `
+  list.innerHTML = rows
+    .map(
+      (r, i) => `
     <div class="shop-row">
       <div>
         <h4>${medals[i] || ''} ${r.name}</h4>
@@ -471,7 +475,9 @@ export function renderLeaderboard() {
       </div>
       <strong class="mono" style="color:var(--gold);font-size:1.05rem">${r.bestScore.toLocaleString('en-US')}</strong>
     </div>
-  `).join('');
+  `
+    )
+    .join('');
 }
 
 export function renderLevelsGrid(onStartStage) {
@@ -561,9 +567,11 @@ export function renderShop() {
           <h4>${u.name} <span class="mono" style="color:var(--accent-2);font-size:0.75rem">Lv ${lv}/${u.maxLevel}</span></h4>
           <p>${u.desc}</p>
         </div>
-        ${isMax
-          ? `<button class="shop-btn done" disabled>حداکثر ✓</button>`
-          : `<button class="shop-btn" data-up="${u.id}">ارتقا (${price})</button>`}
+        ${
+          isMax
+            ? `<button class="shop-btn done" disabled>حداکثر ✓</button>`
+            : `<button class="shop-btn" data-up="${u.id}">ارتقا (${price})</button>`
+        }
       </div>
     `;
   }).join('');
@@ -640,11 +648,13 @@ export function renderMissions() {
           <p><span class="mono">${cur}/${m.target}</span> · جایزه: 🐻 ${m.reward}</p>
           <div class="mission-bar"><div class="mission-fill" style="width:${pct}%"></div></div>
         </div>
-        ${claimed
-          ? `<button class="shop-btn done" disabled>دریافت شد ✓</button>`
-          : done
-            ? `<button class="shop-btn" data-claim="${m.id}">دریافت جایزه</button>`
-            : `<button class="shop-btn ghost" disabled>در حال انجام</button>`}
+        ${
+          claimed
+            ? `<button class="shop-btn done" disabled>دریافت شد ✓</button>`
+            : done
+              ? `<button class="shop-btn" data-claim="${m.id}">دریافت جایزه</button>`
+              : `<button class="shop-btn ghost" disabled>در حال انجام</button>`
+        }
       </div>
     `;
   }).join('');
@@ -667,12 +677,18 @@ export function renderMissions() {
   const achEl = document.getElementById('achievements-list');
   if (achEl) {
     const achs = [
-      { title: 'اولین پیروزی', desc: 'تکمیل اولین مرحله', done: save.unlockedLevel > 1 || Object.keys(save.starsByLevel).length > 0 },
+      {
+        title: 'اولین پیروزی',
+        desc: 'تکمیل اولین مرحله',
+        done: save.unlockedLevel > 1 || Object.keys(save.starsByLevel).length > 0,
+      },
       { title: 'کلکسیونر طلایی', desc: 'جمع‌آوری مجموعاً ۳۰۰ سکه', done: (save.stats.totalCollected || 0) >= 300 },
       { title: 'رکورددار شهر', desc: 'ثبت امتیاز بالای ۱۵٬۰۰۰', done: save.bestScore >= 15000 },
       { title: 'قهرمان تمام فصول', desc: 'باز کردن آخرین مرحله', done: save.unlockedLevel >= LEVELS.length },
     ];
-    achEl.innerHTML = achs.map((a) => `
+    achEl.innerHTML = achs
+      .map(
+        (a) => `
       <div class="shop-row">
         <div>
           <h4>${a.done ? '🏅' : '🔒'} ${a.title}</h4>
@@ -680,7 +696,9 @@ export function renderMissions() {
         </div>
         <span class="shop-btn ${a.done ? 'done' : 'ghost'}">${a.done ? 'باز شد ✓' : 'قفل'}</span>
       </div>
-    `).join('');
+    `
+      )
+      .join('');
   }
 }
 
@@ -696,11 +714,13 @@ export function renderCharsGrid(onSelectChar) {
           <div class="char-era">${ch.era}</div>
           <p class="char-desc">${locked ? ch.unlockHint : ch.description}</p>
         </div>
-        ${isActive
-          ? `<span class="char-badge">انتخاب شده ✓</span>`
-          : locked
-            ? `<span class="char-badge">قفل</span>`
-            : `<button class="shop-btn" data-select-char="${ch.id}">انتخاب</button>`}
+        ${
+          isActive
+            ? `<span class="char-badge">انتخاب شده ✓</span>`
+            : locked
+              ? `<span class="char-badge">قفل</span>`
+              : `<button class="shop-btn" data-select-char="${ch.id}">انتخاب</button>`
+        }
       </div>
     `;
   }).join('');
@@ -752,8 +772,14 @@ export function updateHUD(chaserAlertTimer) {
     }
   }
   const chips = [];
-  if (chaserAlertTimer > 0) chips.push(`<span class="pu-chip" style="border-color:#ff4f6d;color:#ff8ea3">⚔️ تعقیب ${Math.ceil(chaserAlertTimer)}s</span>`);
-  if (rt.jetpackTimer > 0) chips.push(`<span class="pu-chip" style="border-color:#ffb347;color:#ffd08a">🚀 ${Math.ceil(rt.jetpackTimer)}s</span>`);
+  if (chaserAlertTimer > 0)
+    chips.push(
+      `<span class="pu-chip" style="border-color:#ff4f6d;color:#ff8ea3">⚔️ تعقیب ${Math.ceil(chaserAlertTimer)}s</span>`
+    );
+  if (rt.jetpackTimer > 0)
+    chips.push(
+      `<span class="pu-chip" style="border-color:#ffb347;color:#ffd08a">🚀 ${Math.ceil(rt.jetpackTimer)}s</span>`
+    );
   if (rt.activeBoardTimer > 0) chips.push(`<span class="pu-chip">🛹 ${Math.ceil(rt.activeBoardTimer)}s</span>`);
   if (rt.magnetTimer > 0) chips.push(`<span class="pu-chip">🧲 ${Math.ceil(rt.magnetTimer)}s</span>`);
   if (rt.sneakerTimer > 0) chips.push(`<span class="pu-chip">👟 ${Math.ceil(rt.sneakerTimer)}s</span>`);
@@ -762,9 +788,8 @@ export function updateHUD(chaserAlertTimer) {
     _lastPuHtml = puHtml;
     dom.powerupStrip.innerHTML = puHtml;
   }
-  dom.speedLines.style.opacity = rt.state === 'playing'
-    ? Math.max(0, Math.min(0.28, (rt.speed - 22) / 14)).toFixed(2)
-    : '0';
+  dom.speedLines.style.opacity =
+    rt.state === 'playing' ? Math.max(0, Math.min(0.28, (rt.speed - 22) / 14)).toFixed(2) : '0';
 }
 
 export function setZoneBadge(name, hex) {

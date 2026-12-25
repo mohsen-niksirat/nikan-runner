@@ -54,9 +54,7 @@ export function migrateSave(rawParsed) {
   }
 
   let data = { ...rawParsed };
-  let version = typeof data.saveVersion === 'number' && Number.isInteger(data.saveVersion)
-    ? data.saveVersion
-    : 1;
+  let version = typeof data.saveVersion === 'number' && Number.isInteger(data.saveVersion) ? data.saveVersion : 1;
 
   // Migration v1 -> v2: introduce shop/boards/missions/leaderboard defaults while preserving legacy progress
   if (version < 2) {
@@ -78,8 +76,12 @@ export function migrateSave(rawParsed) {
 
   // Migration v2 -> v3: add cross-character dances, music track validation & strict numeric/enum sanitization
   if (version < 3) {
-    const ownedBoards = Array.isArray(data.ownedBoards) ? [...new Set(['cyber', ...data.ownedBoards.filter((x) => typeof x === 'string')])] : ['cyber'];
-    const ownedDances = Array.isArray(data.ownedDances) ? [...new Set(['default', ...data.ownedDances.filter((x) => typeof x === 'string')])] : ['default'];
+    const ownedBoards = Array.isArray(data.ownedBoards)
+      ? [...new Set(['cyber', ...data.ownedBoards.filter((x) => typeof x === 'string')])]
+      : ['cyber'];
+    const ownedDances = Array.isArray(data.ownedDances)
+      ? [...new Set(['default', ...data.ownedDances.filter((x) => typeof x === 'string')])]
+      : ['default'];
     const up = toSafeObj(data.upgrades);
     const st = toSafeObj(data.stats);
     const legacyCoins = toFiniteNonNeg(data.coins, 0);
@@ -117,7 +119,9 @@ export function migrateSave(rawParsed) {
         totalDistance: toFiniteNonNeg(st.totalDistance, 0),
         boxesOpened: toFiniteNonNeg(st.boxesOpened, 0),
       },
-      claimedMissions: Array.isArray(data.claimedMissions) ? data.claimedMissions.filter((x) => typeof x === 'string') : [],
+      claimedMissions: Array.isArray(data.claimedMissions)
+        ? data.claimedMissions.filter((x) => typeof x === 'string')
+        : [],
       charStats: toSafeObj(data.charStats),
       dailyDoneDate: typeof data.dailyDoneDate === 'string' ? data.dailyDoneDate : '',
       wheelDate: typeof data.wheelDate === 'string' ? data.wheelDate : '',
@@ -239,5 +243,7 @@ export function recordCharRun(finalScore, won = false) {
 export function haptic(pattern = 14) {
   try {
     if (navigator.vibrate) navigator.vibrate(pattern);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }

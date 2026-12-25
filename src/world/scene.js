@@ -7,14 +7,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import {
-  ROAD_WIDTH,
-  CHUNK_LEN,
-  CHUNK_COUNT,
-  POOL_SIZE,
-  MOODS,
-  MOOD_ORDER,
-} from '../core/constants.js';
+import { ROAD_WIDTH, CHUNK_LEN, CHUNK_COUNT, POOL_SIZE, MOODS, MOOD_ORDER } from '../core/constants.js';
 import { save, getActiveBoard } from '../data/save.js';
 import { rt } from '../core/state.js';
 
@@ -342,14 +335,17 @@ export const mats = {
   steel: new THREE.MeshStandardMaterial({ color: 0x262d3d, roughness: 0.34, metalness: 0.78 }),
   neonA: new THREE.MeshBasicMaterial({ color: MOODS.dusk.neonA }),
   neonB: new THREE.MeshBasicMaterial({ color: MOODS.dusk.neonB }),
-  facades: facadeSets.map((f) => new THREE.MeshStandardMaterial({
-    map: f.map,
-    emissiveMap: f.emissiveMap,
-    emissive: new THREE.Color(MOODS.dusk.facadeEmissive),
-    emissiveIntensity: MOODS.dusk.facadeIntensity,
-    roughness: 0.38,
-    metalness: 0.42,
-  })),
+  facades: facadeSets.map(
+    (f) =>
+      new THREE.MeshStandardMaterial({
+        map: f.map,
+        emissiveMap: f.emissiveMap,
+        emissive: new THREE.Color(MOODS.dusk.facadeEmissive),
+        emissiveIntensity: MOODS.dusk.facadeIntensity,
+        roughness: 0.38,
+        metalness: 0.42,
+      })
+  ),
   roof: new THREE.MeshStandardMaterial({ color: 0x1d2230, roughness: 0.72, metalness: 0.25 }),
   treeTrunk: new THREE.MeshStandardMaterial({ color: 0x3a2c2b, roughness: 0.92 }),
   treeBloom: new THREE.MeshStandardMaterial({
@@ -442,7 +438,13 @@ const powerupMatCache = new Map();
 export function getPowerupMats(color) {
   if (!powerupMatCache.has(color)) {
     powerupMatCache.set(color, {
-      core: new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.78, roughness: 0.18, metalness: 0.7 }),
+      core: new THREE.MeshStandardMaterial({
+        color,
+        emissive: color,
+        emissiveIntensity: 0.78,
+        roughness: 0.18,
+        metalness: 0.7,
+      }),
       ring: new THREE.MeshBasicMaterial({ color }),
     });
   }
@@ -473,7 +475,12 @@ function buildTree(x, z) {
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 2.2, 7), mats.treeTrunk);
   trunk.position.y = 1.1;
   g.add(trunk);
-  const offsets = [[0, 2.9, 0, 1.15], [-0.7, 2.55, 0.35, 0.78], [0.72, 2.65, -0.3, 0.82], [0.1, 3.45, 0.25, 0.74]];
+  const offsets = [
+    [0, 2.9, 0, 1.15],
+    [-0.7, 2.55, 0.35, 0.78],
+    [0.72, 2.65, -0.3, 0.82],
+    [0.1, 3.45, 0.25, 0.74],
+  ];
   offsets.forEach(([ox, oy, oz, rad]) => {
     const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), mats.treeBloom);
     puff.position.set(ox, oy, oz);
@@ -525,10 +532,7 @@ function buildSkyscraper(side, idx, k) {
   }
 
   if (k === 0 && idx % 2 === 1) {
-    const bb = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 2.6, 5.2),
-      side < 0 ? mats.neonB : mats.neonA
-    );
+    const bb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.6, 5.2), side < 0 ? mats.neonB : mats.neonA);
     bb.position.set(side < 0 ? w * 0.5 + 0.16 : -w * 0.5 - 0.16, 7.2, 0);
     g.add(bb);
   }
@@ -559,10 +563,7 @@ function buildChunk(idx) {
     rail.position.set(side * (ROAD_WIDTH * 0.5 + 0.35), 0.92, 0);
     g.add(rail);
 
-    const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.09, 0.07, CHUNK_LEN),
-      side < 0 ? mats.neonA : mats.neonB
-    );
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, CHUNK_LEN), side < 0 ? mats.neonA : mats.neonB);
     strip.position.set(side * (ROAD_WIDTH * 0.5 + 0.02), 0.44, 0);
     g.add(strip);
 
@@ -580,10 +581,7 @@ function buildChunk(idx) {
     arm.position.set(side * (ROAD_WIDTH * 0.5 + 0.12), 6.12, lampZ);
     detailGroup.add(arm);
 
-    const fixture = new THREE.Mesh(
-      new THREE.BoxGeometry(0.7, 0.07, 0.22),
-      side < 0 ? mats.neonA : mats.neonB
-    );
+    const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.22), side < 0 ? mats.neonA : mats.neonB);
     fixture.position.set(side * (ROAD_WIDTH * 0.5 - 0.55), 6.06, lampZ);
     detailGroup.add(fixture);
 
@@ -592,10 +590,7 @@ function buildChunk(idx) {
     halo.scale.set(4.2, 4.2, 1);
     detailGroup.add(halo);
 
-    const pool = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.8, 12.5),
-      side < 0 ? mats.reflA : mats.reflB
-    );
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 12.5), side < 0 ? mats.reflA : mats.reflB);
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(side * (ROAD_WIDTH * 0.5 - 1.55), 0.02, lampZ);
     detailGroup.add(pool);
@@ -656,11 +651,7 @@ for (let i = 0; i < 16; i++) {
     isCyan ? mats.neonB : mats.neonA
   );
   const side = Math.random() > 0.5 ? 1 : -1;
-  trail.position.set(
-    side * (12 + Math.random() * 24),
-    11 + Math.random() * 22,
-    -Math.random() * 180
-  );
+  trail.position.set(side * (12 + Math.random() * 24), 11 + Math.random() * 22, -Math.random() * 180);
   trail.userData = { spd: (18 + Math.random() * 26) * (Math.random() > 0.4 ? 1 : -1) };
   scene.add(trail);
   skyTrails.push(trail);
@@ -697,7 +688,12 @@ function createParticleLayer(count, size, color, spreadX, spreadY, spreadZ, opac
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const mat = new THREE.PointsMaterial({
-    color, size, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending,
+    color,
+    size,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
   });
   const pts = new THREE.Points(geo, mat);
   scene.add(pts);
@@ -710,10 +706,7 @@ export const petalLayer = createParticleLayer(130, 0.24, 0xffc6d6, 38, 15, 88, M
 const burstGeo = new THREE.OctahedronGeometry(0.11, 0);
 export const burstPool = [];
 for (let i = 0; i < POOL_SIZE; i++) {
-  const m = new THREE.Mesh(
-    burstGeo,
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 })
-  );
+  const m = new THREE.Mesh(burstGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
   m.visible = false;
   m.userData = { active: false, life: 0, maxLife: 0.45, v: new THREE.Vector3() };
   scene.add(m);
@@ -731,11 +724,7 @@ export function spawnBurst(pos, color, count = 8, speed = 6.5) {
     m.userData.active = true;
     m.userData.life = 0.42;
     m.userData.maxLife = 0.42;
-    m.userData.v.set(
-      (Math.random() - 0.5) * speed,
-      Math.random() * speed * 0.72 + 2.0,
-      (Math.random() - 0.5) * speed
-    );
+    m.userData.v.set((Math.random() - 0.5) * speed, Math.random() * speed * 0.72 + 2.0, (Math.random() - 0.5) * speed);
   }
 }
 

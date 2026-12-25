@@ -4,16 +4,12 @@
 
 import * as THREE from 'three';
 import { LANES, GRAVITY, JUMP_VEL, SUPER_JUMP_VEL } from './constants.js';
+import { computeNearMissBonus } from './scoring.js';
 import { save, persistSave, getActiveChar, getActiveBoard, haptic } from '../data/save.js';
 import { rt } from './state.js';
 import { sfx } from '../systems/audio.js';
 import { animCtx, playAnim } from './animations.js';
-import {
-  spawnBurst,
-  hoverboardGroup,
-  applyEquippedBoardStyle,
-  ghostGroup,
-} from '../world/scene.js';
+import { spawnBurst, hoverboardGroup, applyEquippedBoardStyle, ghostGroup } from '../world/scene.js';
 import { obstacles, releaseObstacle } from '../systems/obstacles.js';
 
 const _vImpact = new THREE.Vector3();
@@ -126,9 +122,8 @@ export function updateRivalAvoidance(dt, now, normalSpd) {
     const safeLane = prefOrder.find((l) => !blocked[l]);
     if (safeLane !== undefined) rt.rivalLaneX = LANES[safeLane];
     ghostGroup.position.x += (rt.rivalLaneX - ghostGroup.position.x) * (1 - Math.exp(-dt * 9));
-    const targetRY = rivalRoofY > 0
-      ? rivalRoofY
-      : (mustHop ? 1.25 : (animCtx.rivalModel ? 0 : Math.abs(Math.sin(now * 0.012)) * 0.14));
+    const targetRY =
+      rivalRoofY > 0 ? rivalRoofY : mustHop ? 1.25 : animCtx.rivalModel ? 0 : Math.abs(Math.sin(now * 0.012)) * 0.14;
     rt.rivalHopY += (targetRY - rt.rivalHopY) * (1 - Math.exp(-dt * 12));
     ghostGroup.position.y = rt.rivalHopY;
     ghostGroup.position.z = relZ;
@@ -230,13 +225,14 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
           rt.playerY < d.height - 0.3
         ) {
           d.nearMissed = true;
-          rt.score += 65 * rt.multiplier;
+          const bonus = computeNearMissBonus(rt.multiplier);
+          rt.score += bonus;
           rt.comboTimer = Math.max(rt.comboTimer, 2.2);
           sfx.nearMiss();
           haptic(10);
           _vImpact.set(rt.playerX, rt.playerY + 1.1, 0);
           spawnBurst(_vImpact, 0x48e5ff, 6, 4.5);
-          onToast(`جاخالی خفن! +${65 * rt.multiplier} ⚡`);
+          onToast(`جاخالی خفن! +${bonus} ⚡`);
         }
         continue;
       }

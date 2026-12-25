@@ -123,26 +123,107 @@ npx --yes @gltf-transform/cli optimize "input.glb" "assets/nikan_teen.glb" --com
 
 ---
 
+## معماری ماژول‌ها (ES Modules — Zero-Build Static)
+
+پروژه بدون هیچ bundler یا CDN خارجی و کاملاً به‌صورت **ماژول‌های بومی ES** روی **GitHub Pages** اجرا می‌شود. تمام وابستگی‌های زمان اجرا (`Three.js` و `Draco Decoder`) از پوشه `vendor/` لود می‌شوند و ابزارهای توسعه (`ESLint`, `Prettier`, `Vitest`) فقط در `devDependencies` و GitHub Actions استفاده می‌شوند.
+
+```mermaid
+flowchart TD
+  HTML["index.html (Canvas + Loading + #ui-root)"] --> ENTRY["src/game.js (Orchestrator)"]
+  ENTRY --> UI["src/ui/overlays.js (JS-driven HUD & Modals)"]
+  ENTRY --> LOOP["src/core/loop.js (State Machine & rAF Loop)"]
+  ENTRY --> ANIM["src/core/animations.js (Mixer, Root Drift, Preload)"]
+  ENTRY --> CHASER["src/systems/chaser.js (Villain Chaser Logic)"]
+  ENTRY --> OBS["src/systems/obstacles.js (Pooled Props & Patterns)"]
+
+  LOOP --> PHYS["src/core/physics.js (Jump, Collisions, Rival AI)"]
+  LOOP --> COLL["src/systems/collectibles.js (Pooled Coins & Powerups)"]
+  LOOP --> SCENE["src/world/scene.js (Three.js, LOD, Culling, DRS)"]
+  LOOP --> AUDIO["src/systems/audio.js (Web Audio Music & SFX)"]
+  LOOP --> SCORE["src/core/scoring.js (Pure Combo & Score Math)"]
+
+  PHYS --> SCORE
+  COLL --> SCORE
+  COLL --> PHYS
+
+  LOOP --> STATE["src/core/state.js (Shared Mutable Runtime)"]
+  LOOP --> SAVE["src/data/save.js (saveVersion v3 + Migration)"]
+  SAVE --> CONST["src/core/constants.js"]
+  SAVE --> CFG["src/config.js (Levels, Chars, Boards, Dances)"]
+```
+
+### استراتژی کش آفلاین (`sw.js`) و نسخه‌بندی خودکار
+- اسکریپت [`scripts/bump-sw.mjs`](./scripts/bump-sw.mjs) (بدون وابستگی خارجی) هش SHA-256 تمام فایل‌های استاتیک (`index.html`, `src/`, `assets/*.glb`, `vendor/`, `icons/`) را محاسبه و `CACHE_VERSION` و لیست `CORE_ASSETS` را داخل [`sw.js`](./sw.js) می‌نویسد.
+- **`index.html` و ناوبری:** `network-first` (همیشه آخرین نسخه، با fallback آفلاین).
+- **`assets/*.glb`، `vendor/` و `icons/`:** `cache-first` در کش نسخه‌دار.
+- **سایر فایل‌های `src/`:** `stale-while-revalidate` (اجرای آنی آفلاین + به‌روزرسانی پس‌زمینه).
+- **نکته مهم GitHub Pages:** چون Pages این ریپو در حالت `legacy` از شاخه‌ی `main` منتشر می‌شود، کامیت خودکار `github-actions[bot]` روی `main` معمولاً بیلد دوم Pages را خودکار تریگر نمی‌کند؛ بنابراین اجرای `npm run sw:bump` قبل از push باعث می‌شود هم Pages فوراً نسخه جدید `sw.js` را سرو کند و هم Workflow `sw-version.yml` و `ci.yml` (`npm run sw:check`) همیشه سبز بمانند.
+
+---
+
 ## ساختار پروژه
 
 ```text
 nikan-runner/
-├── index.html              # رابط کاربری اصلی، مودال‌ها و متاتگ‌های iOS/PWA
-├── manifest.webmanifest    # مانیفست نصب PWA
-├── sw.js                   # Service Worker آفلاین (nikan-run-v13)
+├── index.html                  # فقط Canvas، صفحه لودینگ و #ui-root
+├── manifest.webmanifest        # مانیفست نصب PWA
+├── sw.js                       # Service Worker خودکار-نسخه‌بندی‌شده
+├── scripts/
+│   └── bump-sw.mjs             # تولید خودکار هش SHA-256 و لیست CORE_ASSETS
+├── tests/
+│   └── game-logic.test.js      # تست‌های خالص Vitest (Daily hash, Migration, Scoring)
+├── .github/workflows/
+│   ├── ci.yml                  # ESLint + Vitest + sw:check
+│   └── sw-version.yml          # همگام‌سازی خودکار CACHE_VERSION روی push به main
 ├── src/
-│   ├── config.js           # مراحل، کاراکترها، هاوربوردها، ارتقاها و ماموریت‌ها
-│   ├── game.js             # موتور سه‌بعدی Three.js، فیزیک، انیمیشن‌ها و منطق بازی
-│   └── styles.css          # استایل ریسپانسیو و بهینه برای موبایل/آیفون
-├── assets/                 # مدل‌های سه‌بعدی فشرده‌شده (.glb)
-├── vendor/                 # Three.js و Draco Decoder محلی (آفلاین)
-├── icons/                  # آیکون‌های اپلیکیشن PWA و iOS
-└── docs/screenshots/       # اسکرین‌شات‌های مستندات
+│   ├── config.js               # مراحل، کاراکترها، هاوربوردها، رقص‌ها و ماموریت‌ها
+│   ├── game.js                 # نقطه‌ی ورود مینیمال (orchestrator)
+│   ├── styles.css              # استایل ریسپانسیو موبایل/آیفون
+│   ├── core/
+│   │   ├── constants.js        # ثابت‌های فیزیک و تم‌های نوری (MOODS)
+│   │   ├── state.js            # وضعیت مشترک زمان اجرا
+│   │   ├── scoring.js          # توابع خالص امتیاز و کمبو
+│   │   ├── animations.js       # AnimationMixer، stripRootDrift و preload
+│   │   ├── physics.js          # پرش، اسلاید، برخورد و هوش مصنوعی رقیب
+│   │   └── loop.js             # حلقه‌ی اصلی، state machine و ورودی‌ها
+│   ├── data/
+│   │   └── save.js             # ذخیره‌سازی محلی، saveVersion v3 و migration
+│   ├── systems/
+│   │   ├── audio.js            # موتور موزیک و افکت‌های procedural Web Audio
+│   │   ├── chaser.js           # منطق تعقیب و ریگ شکارچی
+│   │   ├── obstacles.js        # Object Pooling موانع/ترام/جیپ و pattern spawner
+│   │   └── collectibles.js     # Object Pooling سکه‌ها و پاورآپ‌ها
+│   ├── world/
+│   │   └── scene.js            # صحنه Three.js، PBR، LOD، Frustum Culling و DRS
+│   └── ui/
+│       └── overlays.js         # قالب‌های JS-محور HUD، منو و تمام مودال‌ها
+├── assets/                     # مدل‌های سه‌بعدی فشرده‌شده (.glb)
+├── vendor/                     # Three.js و Draco Decoder محلی (آفلاین)
+├── icons/                      # آیکون‌های اپلیکیشن PWA و iOS
+└── docs/screenshots/           # اسکرین‌شات‌های مستندات
+```
+
+### دستورات توسعه و کیفیت کد (بدون سرور و بدون تغییر در خروجی استاتیک)
+
+```powershell
+npm install          # نصب ابزارهای dev (ESLint, Prettier, Vitest)
+npm run lint         # بررسی ESLint
+npm run format:check # بررسی قالب‌بندی Prettier
+npm test             # اجرای تست‌های خالص Vitest
+npm run sw:bump      # به‌روزرسانی هش sw.js پیش از push
+npm run sw:check     # بررسی به‌روز بودن sw.js
 ```
 
 ---
 
 ## تاریخچه تغییرات (Changelog)
+
+### `v0.2.0` — بازسازی معماری، پایداری داده، بهینه‌سازی موبایل و CI
+- شکستن `src/game.js` (~۴۰۰۰ خط) به ۱۲+ ماژول ES مستقل و انتقال تمام مودال‌ها به قالب‌های JS-محور (`src/ui/overlays.js`)
+- افزودن `saveVersion: 3`، migration بک‌وارد-کمپتیبل از `v1`/`v2` و مدیریت امن خطاهای `JSON.parse`
+- بهینه‌سازی موبایل: LOD چانک‌ها، Frustum Culling دستی، Object Pooling برای موانع/سکه‌ها/پاورآپ‌ها، Dynamic Resolution Scaling بر اساس FPS، preload اولویت‌دار کاراکتر مجاور و SFXهای procedural جدید
+- خودکارسازی نسخه‌بندی `sw.js` با هش SHA-256 (`scripts/bump-sw.mjs`) و استراتژی کش `network-first` برای `index.html` و `cache-first` نسخه‌دار برای `assets/*.glb`
+- افزودن `ESLint`، `Prettier`، تست‌های خالص `Vitest` و پایپ‌لاین GitHub Actions
 
 ### `v0.1.0` — انتشار اولیه مستندشده
 - موتور سه‌بعدی آفلاین PWA با Three.js و Draco Decoder محلی

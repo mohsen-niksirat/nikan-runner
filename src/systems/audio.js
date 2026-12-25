@@ -131,9 +131,15 @@ export class SoundFX {
     this.tone(base * 1.5, base * 1.5, 0.11, 'triangle', 0.038, 0.04);
   }
 
-  jump() { this.tone(250, 520, 0.13, 'sine', 0.065); }
-  slide() { this.tone(310, 130, 0.12, 'triangle', 0.055); }
-  lane() { this.tone(340, 420, 0.05, 'sine', 0.035); }
+  jump() {
+    this.tone(250, 520, 0.13, 'sine', 0.065);
+  }
+  slide() {
+    this.tone(310, 130, 0.12, 'triangle', 0.055);
+  }
+  lane() {
+    this.tone(340, 420, 0.05, 'sine', 0.035);
+  }
 
   powerup() {
     this.tone(440, 659, 0.12, 'triangle', 0.065, 0);
@@ -189,7 +195,7 @@ export class SoundFX {
     }
     this.musicBus.gain.setTargetAtTime(0.42, this.ctx.currentTime, 0.12);
     const tr = MUSIC_TRACKS[this.trackId];
-    const stepDur = (60 / tr.bpm) / 2;
+    const stepDur = 60 / tr.bpm / 2;
     this.musicAccum += dt;
     if (this.musicAccum < stepDur) return;
     this.musicAccum -= stepDur;

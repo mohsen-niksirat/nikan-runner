@@ -45,7 +45,10 @@ export function loadProps() {
   sharedLoader.load('./assets/prop_tram.glb', (gltf) => {
     const model = gltf.scene;
     model.traverse((obj) => {
-      if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
     });
     const box = new THREE.Box3().setFromObject(model);
     model.position.y -= box.min.y;
@@ -56,7 +59,10 @@ export function loadProps() {
   sharedLoader.load('./assets/prop_barrier.glb', (gltf) => {
     const model = gltf.scene;
     model.traverse((obj) => {
-      if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
     });
     const box = new THREE.Box3().setFromObject(model);
     model.position.y -= box.min.y;
@@ -253,7 +259,14 @@ function buildCyberTramMesh() {
   beam.position.set(0, 0.03, len * 0.5 + 3.2);
   g.add(beam);
 
-  g.userData = { type: 'tram', poolKey: 'tram', halfW: 1.06, height: h + 0.14, halfD: len * 0.5 + 0.15, cullRadius: 6.2 };
+  g.userData = {
+    type: 'tram',
+    poolKey: 'tram',
+    halfW: 1.06,
+    height: h + 0.14,
+    halfD: len * 0.5 + 0.15,
+    cullRadius: 6.2,
+  };
   return g;
 }
 
@@ -357,7 +370,7 @@ export function makeOverheadGate() {
 }
 
 export function makeCyberTram() {
-  if (propJeepTemplate && Math.random() < 0.30) {
+  if (propJeepTemplate && Math.random() < 0.3) {
     return acquireObstacle('jeep', buildJeepMesh);
   }
   return acquireObstacle('tram', buildCyberTramMesh);

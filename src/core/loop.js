@@ -16,6 +16,7 @@ import {
   haptic,
 } from '../data/save.js';
 import { rt } from './state.js';
+import { computeRunScoreDelta } from './scoring.js';
 import { sfx, MUSIC_ORDER, MUSIC_TRACKS } from '../systems/audio.js';
 import {
   canvas,
@@ -58,7 +59,15 @@ import {
   hideChaser,
 } from '../systems/chaser.js';
 import { obstacles, spawnPattern, clearObstacles } from '../systems/obstacles.js';
-import { coins, powerups, spawnCoin, spawnCoinLine, spawnPowerup, updateCollectibles, clearCollectibles } from '../systems/collectibles.js';
+import {
+  coins,
+  powerups,
+  spawnCoin,
+  spawnCoinLine,
+  spawnPowerup,
+  updateCollectibles,
+  clearCollectibles,
+} from '../systems/collectibles.js';
 import {
   getProgressionSpeed,
   moveLane,
@@ -190,11 +199,12 @@ export function finishStage() {
   if (animCtx.isRigged && animCtx.animActions.dance) playAnim('dance', 1.0, 0.18);
   else if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.9, 0.22);
 
-  const earnedStars = rt.runCoins >= rt.currentLevel.targetCoins
-    ? 3
-    : rt.runCoins >= Math.floor(rt.currentLevel.targetCoins * 0.5)
-      ? 2
-      : 1;
+  const earnedStars =
+    rt.runCoins >= rt.currentLevel.targetCoins
+      ? 3
+      : rt.runCoins >= Math.floor(rt.currentLevel.targetCoins * 0.5)
+        ? 2
+        : 1;
   const prevStars = save.starsByLevel[rt.currentLevel.id] || 0;
   save.starsByLevel[rt.currentLevel.id] = Math.max(prevStars, earnedStars);
   save.totalCoins += rt.runCoins + rt.currentLevel.rewardCoins;
@@ -223,10 +233,9 @@ export function finishStage() {
 
   const reviveBtn = document.getElementById('btn-revive');
   if (reviveBtn) reviveBtn.classList.add('hidden');
-  document.getElementById('btn-next-level').classList.toggle(
-    'hidden',
-    rt.currentLevel.isDaily || rt.currentLevel.id >= LEVELS.length
-  );
+  document
+    .getElementById('btn-next-level')
+    .classList.toggle('hidden', rt.currentLevel.isDaily || rt.currentLevel.id >= LEVELS.length);
   showToast('آفرین! 🎉');
 }
 
@@ -278,7 +287,11 @@ export function triggerHit(impactPos, fatal = false) {
   syncMenuStats();
 
   document.getElementById('go-kicker').textContent = fatal ? 'CRASHED' : 'CAUGHT BY CHASER';
-  document.getElementById('go-title').textContent = isNewRecord ? 'رکورد جدید! 🎉' : fatal ? 'برخورد شدید!' : 'شکارچی بهت رسید! ⚔️';
+  document.getElementById('go-title').textContent = isNewRecord
+    ? 'رکورد جدید! 🎉'
+    : fatal
+      ? 'برخورد شدید!'
+      : 'شکارچی بهت رسید! ⚔️';
   document.getElementById('go-stars').classList.add('hidden');
   document.getElementById('btn-next-level').classList.add('hidden');
   const reviveBtn = document.getElementById('btn-revive');
@@ -386,7 +399,7 @@ function animate(now) {
   if (rt.state !== 'paused' && rt.state !== 'photo') updateChaserMixer(dt);
 
   const envMove = rt.state === 'playing' ? rt.speed * dt : rt.state === 'menu' ? -1.45 * dt : 0;
-  const maxChunkZ = (rt.state === 'menu' || rt.state === 'photo') ? CHUNK_LEN * 4.5 : CHUNK_LEN * 1.3;
+  const maxChunkZ = rt.state === 'menu' || rt.state === 'photo' ? CHUNK_LEN * 4.5 : CHUNK_LEN * 1.3;
   const minChunkZ = maxChunkZ - CHUNK_LEN * CHUNK_COUNT;
   for (const ch of chunks) {
     ch.position.z += envMove;
@@ -413,7 +426,7 @@ function animate(now) {
 
   const pPos = petalLayer.pts.geometry.attributes.position;
   for (let i = 0; i < pPos.count; i++) {
-    let x = pPos.getX(i) + Math.sin(now * 0.001 + i) * 0.9 * dt;
+    const x = pPos.getX(i) + Math.sin(now * 0.001 + i) * 0.9 * dt;
     let y = pPos.getY(i) - 1.5 * dt;
     let z = pPos.getZ(i) + envMove * 0.85;
     if (y < 0.2) y += petalLayer.spreadY;
@@ -454,15 +467,24 @@ function animate(now) {
     }
     rt.distance += rt.speed * dt;
     save.stats.totalDistance = (save.stats.totalDistance || 0) + rt.speed * dt;
-    const boardScoreMult = activeBoard && activeBoard.id === 'blaze' ? 2 : 1;
-    const charScoreMult = getActiveChar().perk === 'score_boost' ? 1.5 : 1;
-    rt.score += rt.speed * dt * 1.6 * rt.multiplier * boardScoreMult * charScoreMult;
+    rt.score += computeRunScoreDelta(
+      rt.speed,
+      dt,
+      rt.multiplier,
+      activeBoard ? activeBoard.id : null,
+      getActiveChar().perk
+    );
 
     buddyGroup.visible = true;
     buddyGroup.position.set(0.88 + Math.sin(now * 0.0022) * 0.12, 1.98 + Math.sin(now * 0.004) * 0.14, 0.12);
     buddyGroup.rotation.y = now * 0.0018;
     const dangerAhead = obstacles.some(
-      (o) => o.userData.type === 'tram' && o.userData.oncomingSpeed && Math.abs(o.position.x - rt.playerX) < 1.3 && o.position.z < -4 && o.position.z > -42
+      (o) =>
+        o.userData.type === 'tram' &&
+        o.userData.oncomingSpeed &&
+        Math.abs(o.position.x - rt.playerX) < 1.3 &&
+        o.position.z < -4 &&
+        o.position.z > -42
     );
     buddyHalo.material = dangerAhead ? buddyHalo.userData.neonA : buddyHalo.userData.neonB;
     rt.buddyGiftTimer -= dt;
@@ -546,7 +568,7 @@ function animate(now) {
     updateCollectibles(dt, now, { onToast: showToast, onBoardCount: setBoardCount });
 
     rt.spawnCursorZ += rt.speed * dt;
-    const stopSpawning = rt.runMode === 'stage' && (rt.currentLevel.targetDistance - rt.distance) < 95;
+    const stopSpawning = rt.runMode === 'stage' && rt.currentLevel.targetDistance - rt.distance < 95;
     while (rt.spawnCursorZ > -106 && !stopSpawning) {
       rt.spawnCursorZ -= spawnPattern(rt.spawnCursorZ, { spawnCoinLine, spawnPowerup });
     }
@@ -657,7 +679,8 @@ function animate(now) {
       const pull = Math.min(1, rt.menuPullTime * 0.08);
       const radius = 3.7 + pull * 2.5;
       const basePitch = 0.16 + pull * 0.08;
-      const yaw = rt.menuOrbitYaw + (rt.menuOrbitIdleTimer <= 0 && !rt.menuOrbitDragging ? Math.sin(now * 0.00045) * 0.11 : 0);
+      const yaw =
+        rt.menuOrbitYaw + (rt.menuOrbitIdleTimer <= 0 && !rt.menuOrbitDragging ? Math.sin(now * 0.00045) * 0.11 : 0);
       const pitch = Math.max(0.05, Math.min(0.85, basePitch + rt.menuOrbitPitch));
       targetCamX = Math.sin(yaw) * Math.cos(pitch) * radius;
       targetCamY = 1.05 + Math.sin(pitch) * radius;
@@ -734,7 +757,7 @@ export function bindControlsAndEvents() {
     btn.addEventListener('click', () => {
       const pose = btn.dataset.pose;
       if (!animCtx.isRigged || !animCtx.animActions[pose]) return showToast('این انیمیشن برای کاراکتر فعلی موجود نیست');
-      playAnim(pose, pose === 'jump' ? (getActiveChar().jumpTimeScale || 1.2) : 1.0, 0.14);
+      playAnim(pose, pose === 'jump' ? getActiveChar().jumpTimeScale || 1.2 : 1.0, 0.14);
       if (pose === 'jump' && getActiveChar().jumpStartSec) animCtx.animActions.jump.time = getActiveChar().jumpStartSec;
       document.querySelectorAll('[data-pose]').forEach((el) => el.classList.toggle('active', el === btn));
     });
@@ -744,7 +767,9 @@ export function bindControlsAndEvents() {
     btn.addEventListener('click', () => {
       save.moodMode = btn.dataset.mood;
       persistSave();
-      document.querySelectorAll('[data-mood]').forEach((el) => el.classList.toggle('active', el.dataset.mood === save.moodMode));
+      document
+        .querySelectorAll('[data-mood]')
+        .forEach((el) => el.classList.toggle('active', el.dataset.mood === save.moodMode));
     });
   });
   document.querySelectorAll('[data-cam]').forEach((btn) => {
@@ -793,7 +818,9 @@ export function bindControlsAndEvents() {
   document.getElementById('btn-photo').addEventListener('click', enterPhotoMode);
   document.getElementById('btn-menu-photo').addEventListener('click', enterPhotoMode);
   document.getElementById('btn-exit-photo').addEventListener('click', exitPhotoMode);
-  document.getElementById('btn-board').addEventListener('click', () => activateBoard({ onToast: showToast, onBoardCount: setBoardCount }));
+  document
+    .getElementById('btn-board')
+    .addEventListener('click', () => activateBoard({ onToast: showToast, onBoardCount: setBoardCount }));
   document.getElementById('btn-headstart').addEventListener('click', () => {
     if (rt.state !== 'playing' || rt.headstartTimer <= 0 || rt.jetpackTimer > 0 || save.totalCoins < 100) return;
     save.totalCoins -= 100;
@@ -810,14 +837,19 @@ export function bindControlsAndEvents() {
   });
 
   document.querySelectorAll('.tab-chip').forEach((btn) => {
-    btn.addEventListener('click', () => { sfx.unlock(); sfx.uiClick(); });
+    btn.addEventListener('click', () => {
+      sfx.unlock();
+      sfx.uiClick();
+    });
   });
 
   document.getElementById('btn-open-levels').addEventListener('click', () => {
     renderLevelsGrid(() => startRun('stage'));
     dom.levelsOverlay.classList.remove('hidden');
   });
-  document.getElementById('btn-close-levels').addEventListener('click', () => dom.levelsOverlay.classList.add('hidden'));
+  document
+    .getElementById('btn-close-levels')
+    .addEventListener('click', () => dom.levelsOverlay.classList.add('hidden'));
 
   document.getElementById('btn-open-shop').addEventListener('click', () => {
     renderShop();
@@ -842,7 +874,9 @@ export function bindControlsAndEvents() {
     renderMissions();
     dom.missionsOverlay.classList.remove('hidden');
   });
-  document.getElementById('btn-close-missions').addEventListener('click', () => dom.missionsOverlay.classList.add('hidden'));
+  document
+    .getElementById('btn-close-missions')
+    .addEventListener('click', () => dom.missionsOverlay.classList.add('hidden'));
 
   document.getElementById('btn-open-wheel').addEventListener('click', () => {
     const doneToday = save.wheelDate === getTodayKey();
@@ -884,13 +918,18 @@ export function bindControlsAndEvents() {
     renderLeaderboard();
     dom.leaderboardOverlay.classList.remove('hidden');
   });
-  document.getElementById('btn-close-board').addEventListener('click', () => dom.leaderboardOverlay.classList.add('hidden'));
+  document
+    .getElementById('btn-close-board')
+    .addEventListener('click', () => dom.leaderboardOverlay.classList.add('hidden'));
 
   document.getElementById('btn-char-prev').addEventListener('click', () => cycleCharacter(-1));
   document.getElementById('btn-char-next').addEventListener('click', () => cycleCharacter(1));
 
   document.getElementById('btn-open-chars').addEventListener('click', () => {
-    renderCharsGrid(() => { syncMenuStats(); loadCharacter(true); });
+    renderCharsGrid(() => {
+      syncMenuStats();
+      loadCharacter(true);
+    });
     dom.charsOverlay.classList.remove('hidden');
   });
   document.getElementById('btn-close-chars').addEventListener('click', () => dom.charsOverlay.classList.add('hidden'));
@@ -904,11 +943,20 @@ export function bindControlsAndEvents() {
     showToast('عکس ذخیره شد!');
   });
 
-  document.getElementById('btn-settings').addEventListener('click', () => dom.settingsDrawer.classList.toggle('hidden'));
-  document.getElementById('btn-close-settings').addEventListener('click', () => dom.settingsDrawer.classList.add('hidden'));
+  document
+    .getElementById('btn-settings')
+    .addEventListener('click', () => dom.settingsDrawer.classList.toggle('hidden'));
+  document
+    .getElementById('btn-close-settings')
+    .addEventListener('click', () => dom.settingsDrawer.classList.add('hidden'));
 
-  bindSwitch('toggle-audio', save.audioEnabled, (v) => { save.audioEnabled = v; sfx.setSfxEnabled(v); });
-  bindSwitch('toggle-facing', save.flip180, (v) => { save.flip180 = v; });
+  bindSwitch('toggle-audio', save.audioEnabled, (v) => {
+    save.audioEnabled = v;
+    sfx.setSfxEnabled(v);
+  });
+  bindSwitch('toggle-facing', save.flip180, (v) => {
+    save.flip180 = v;
+  });
   bindSwitch('toggle-pad', save.showTouchPad, (v) => {
     save.showTouchPad = v;
     if (rt.state === 'playing') dom.touchControls.classList.toggle('hidden', !v);
@@ -1006,7 +1054,9 @@ export function bindControlsAndEvents() {
 function pushGuardState() {
   try {
     history.pushState({ nikanGuard: true }, '', window.location.href);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 export function registerBackGuard() {
@@ -1039,9 +1089,18 @@ export function registerBackGuard() {
         return pushGuardState();
       }
     }
-    if (rt.state === 'photo') { exitPhotoMode(); return pushGuardState(); }
-    if (rt.state === 'playing') { togglePause(); return pushGuardState(); }
-    if (rt.state === 'paused' || rt.state === 'gameover') { returnToMenu(); return pushGuardState(); }
+    if (rt.state === 'photo') {
+      exitPhotoMode();
+      return pushGuardState();
+    }
+    if (rt.state === 'playing') {
+      togglePause();
+      return pushGuardState();
+    }
+    if (rt.state === 'paused' || rt.state === 'gameover') {
+      returnToMenu();
+      return pushGuardState();
+    }
     dom.exitOverlay.classList.remove('hidden');
     pushGuardState();
   });

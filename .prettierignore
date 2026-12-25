@@ -1,0 +1,9 @@
+node_modules/
+vendor/
+assets/
+docs/
+icons/
+coverage/
+package-lock.json
+sw.js
+src/styles.css

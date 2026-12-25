@@ -41,17 +41,24 @@ export function loadChaser() {
     chaserAnchor.rotation.y = Math.PI;
     chaserAnchor.add(model);
 
-    sharedLoader.load('./assets/chaser_run.glb', (animGltf) => {
-      if (animGltf.animations && animGltf.animations.length > 0) {
-        chaserState.mixer = new THREE.AnimationMixer(model);
-        chaserState.action = chaserState.mixer.clipAction(animGltf.animations[0]);
-        chaserState.action.enabled = true;
-        chaserState.action.paused = false;
-        chaserState.action.timeScale = 1.05;
-        chaserState.action.play();
+    sharedLoader.load(
+      './assets/chaser_run.glb',
+      (animGltf) => {
+        if (animGltf.animations && animGltf.animations.length > 0) {
+          chaserState.mixer = new THREE.AnimationMixer(model);
+          chaserState.action = chaserState.mixer.clipAction(animGltf.animations[0]);
+          chaserState.action.enabled = true;
+          chaserState.action.paused = false;
+          chaserState.action.timeScale = 1.05;
+          chaserState.action.play();
+        }
+        chaserState.ready = true;
+      },
+      undefined,
+      () => {
+        chaserState.ready = true;
       }
-      chaserState.ready = true;
-    }, undefined, () => { chaserState.ready = true; });
+    );
   });
 }
 
@@ -90,13 +97,13 @@ export function snapChaserCatch(playerX) {
 export function updateChaser(dt, speed, playerX, groundY) {
   if (chaserState.alertTimer > 0) {
     chaserState.alertTimer -= dt;
-    chaserState.targetZ = chaserState.slowdownTimer > 0
-      ? 1.95
-      : 2.15 + Math.max(0, (8.5 - chaserState.alertTimer) * 0.16);
+    chaserState.targetZ =
+      chaserState.slowdownTimer > 0 ? 1.95 : 2.15 + Math.max(0, (8.5 - chaserState.alertTimer) * 0.16);
   } else {
     chaserState.targetZ = 14.5;
   }
-  chaserState.z += (chaserState.targetZ - chaserState.z) * (1 - Math.exp(-dt * (chaserState.slowdownTimer > 0 ? 5.2 : 2.2)));
+  chaserState.z +=
+    (chaserState.targetZ - chaserState.z) * (1 - Math.exp(-dt * (chaserState.slowdownTimer > 0 ? 5.2 : 2.2)));
   chaserState.x += (playerX - chaserState.x) * (1 - Math.exp(-dt * 6.5));
   chaserRoot.position.set(chaserState.x, groundY > 0 ? groundY * 0.35 : 0, chaserState.z);
   chaserAnchor.rotation.z = -(playerX - chaserState.x) * 0.08;

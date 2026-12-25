@@ -19,10 +19,18 @@ buddyHalo.userData.neonB = mats.neonB;
 
 /* ---------- Wire Animation Loader UI Hooks ---------- */
 setAnimationUIHooks({
-  onRigStatus: (text) => { dom.rigStatusEl.textContent = text; },
-  onLoadingBar: (pct) => { dom.loadingBar.style.width = pct; },
-  onLoadingStatus: (text) => { dom.loadingStatus.textContent = text; },
-  onLoadingDone: () => { dom.loadingScreen.classList.add('done'); },
+  onRigStatus: (text) => {
+    dom.rigStatusEl.textContent = text;
+  },
+  onLoadingBar: (pct) => {
+    dom.loadingBar.style.width = pct;
+  },
+  onLoadingStatus: (text) => {
+    dom.loadingStatus.textContent = text;
+  },
+  onLoadingDone: () => {
+    dom.loadingScreen.classList.add('done');
+  },
   onToast: showToast,
 });
 
@@ -31,29 +39,36 @@ syncMenuStats();
 bindControlsAndEvents();
 registerBackGuard();
 
-document.querySelectorAll('[data-mood]').forEach((el) => el.classList.toggle('active', el.dataset.mood === save.moodMode));
-document.querySelectorAll('[data-cam]').forEach((el) => el.classList.toggle('active', el.dataset.cam === save.cameraMode));
+document
+  .querySelectorAll('[data-mood]')
+  .forEach((el) => el.classList.toggle('active', el.dataset.mood === save.moodMode));
+document
+  .querySelectorAll('[data-cam]')
+  .forEach((el) => el.classList.toggle('active', el.dataset.cam === save.cameraMode));
 syncMusicUI();
 
 /* ---------- Offline-First PWA Service Worker Registration ---------- */
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').then((reg) => {
-      dom.pwaStatusText.textContent = reg.active ? 'آماده اجرا آفلاین ✓' : 'ذخیره فایل‌های آفلاین...';
-      dom.pwaBadge.classList.toggle('ready', !!reg.active);
-      reg.addEventListener('updatefound', () => {
-        const sw = reg.installing;
-        if (!sw) return;
-        sw.addEventListener('statechange', () => {
-          if (sw.state === 'activated') {
-            dom.pwaStatusText.textContent = 'آماده اجرا آفلاین ✓';
-            dom.pwaBadge.classList.add('ready');
-          }
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => {
+        dom.pwaStatusText.textContent = reg.active ? 'آماده اجرا آفلاین ✓' : 'ذخیره فایل‌های آفلاین...';
+        dom.pwaBadge.classList.toggle('ready', !!reg.active);
+        reg.addEventListener('updatefound', () => {
+          const sw = reg.installing;
+          if (!sw) return;
+          sw.addEventListener('statechange', () => {
+            if (sw.state === 'activated') {
+              dom.pwaStatusText.textContent = 'آماده اجرا آفلاین ✓';
+              dom.pwaBadge.classList.add('ready');
+            }
+          });
         });
+      })
+      .catch(() => {
+        dom.pwaStatusText.textContent = 'حالت آنلاین';
       });
-    }).catch(() => {
-      dom.pwaStatusText.textContent = 'حالت آنلاین';
-    });
   });
 }
 

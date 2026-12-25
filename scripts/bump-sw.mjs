@@ -86,9 +86,7 @@ const assetsBlock = [
   '// <AUTO-ASSETS-END>',
 ].join(hasEol);
 
-const nextSw = swRaw
-  .replace(versionRe, `const CACHE_VERSION = '${version}';`)
-  .replace(assetsRe, assetsBlock);
+const nextSw = swRaw.replace(versionRe, `const CACHE_VERSION = '${version}';`).replace(assetsRe, assetsBlock);
 
 const checkOnly = process.argv.includes('--check');
 if (nextSw === swRaw) {
