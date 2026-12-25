@@ -359,10 +359,16 @@
 
   <!-- Mobile / iPhone Touch Controls -->
   <div id="touch-controls" class="touch-controls hidden">
-    <button id="btn-board" class="board-pill" aria-label="هاوربورد">
-      <span class="board-icon">🛹</span>
-      <span id="board-count" class="mono">2</span>
-    </button>
+    <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start">
+      <button id="btn-headstart" class="board-pill hidden" style="border-color:#ffb347;color:#ffd08a" aria-label="شروع سریع">
+        <span>🚀 شروع سریع</span>
+        <span class="mono" style="font-size:0.78rem">100</span>
+      </button>
+      <button id="btn-board" class="board-pill" aria-label="هاوربورد">
+        <span class="board-icon">🛹</span>
+        <span id="board-count" class="mono">2</span>
+      </button>
+    </div>
     <div class="dpad">
       <button class="pad-btn" data-act="up" aria-label="پرش">▲</button>
       <div class="pad-mid">

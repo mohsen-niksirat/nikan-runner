@@ -1295,6 +1295,23 @@ jetpackGroup.add(jpBridge);
 jetpackGroup.visible = false;
 playerRoot.add(jetpackGroup);
 
+/* ---------- Flying Mini-Teddy Companion Drone ---------- */
+const buddyGroup = new THREE.Group();
+const buddyHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), mats.gold);
+buddyGroup.add(buddyHead);
+for (const s of [-1, 1]) {
+  const bEar = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), mats.gold);
+  bEar.position.set(s * 0.14, 0.14, 0);
+  buddyGroup.add(bEar);
+}
+const buddyHalo = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.025, 6, 16), mats.neonB);
+buddyHalo.rotation.x = Math.PI / 2;
+buddyGroup.add(buddyHalo);
+buddyGroup.position.set(0.88, 2.05, 0.15);
+playerRoot.add(buddyGroup);
+let buddyGiftTimer = 12;
+let headstartTimer = 0;
+
 /* ---------- Villain Chaser (sword f — 113-joint Rigged Model) ---------- */
 const chaserRoot = new THREE.Group();
 chaserRoot.position.set(0, 0, 12);
@@ -2476,6 +2493,10 @@ function startRun(mode = runMode) {
   sneakerTimer = 0;
   jetpackTimer = 0;
   reviveUsed = false;
+  buddyGiftTimer = 12;
+  headstartTimer = 4.5;
+  const hsBtn = document.getElementById('btn-headstart');
+  if (hsBtn) hsBtn.classList.toggle('hidden', save.totalCoins < 100);
   boardsOwned = save.boardStock;
   applyEquippedBoardStyle();
   hoverboardGroup.visible = false;
@@ -2843,6 +2864,29 @@ function animate(now) {
     const boardScoreMult = activeBoard && activeBoard.id === 'blaze' ? 2 : 1;
     const charScoreMult = getActiveChar().perk === 'score_boost' ? 1.5 : 1;
     score += speed * dt * 1.6 * multiplier * boardScoreMult * charScoreMult;
+
+    // Companion Flying Mini-Teddy gently floats beside shoulder & gifts +1 coin every 12s!
+    buddyGroup.visible = true;
+    buddyGroup.position.set(0.88 + Math.sin(now * 0.0022) * 0.12, 1.98 + Math.sin(now * 0.004) * 0.14, 0.12);
+    buddyGroup.rotation.y = now * 0.0018;
+    buddyGiftTimer -= dt;
+    if (buddyGiftTimer <= 0) {
+      buddyGiftTimer = 12;
+      runCoins += 1;
+      save.stats.totalCollected = (save.stats.totalCollected || 0) + 1;
+      sfx.coin(2);
+      spawnBurst(new THREE.Vector3(playerX + 0.85, playerY + 2.0, 0.1), 0xffd15c, 6, 4.0);
+      showToast('خرس پرنده یک سکه هدیه داد! 🧸');
+    }
+
+    // Headstart boost button countdown (first 4.5s of run)
+    if (headstartTimer > 0) {
+      headstartTimer -= dt;
+      if (headstartTimer <= 0 || jetpackTimer > 0) {
+        const hsBtn = document.getElementById('btn-headstart');
+        if (hsBtn) hsBtn.classList.add('hidden');
+      }
+    }
 
     // Update procedural rain/wind ambience audio
     const speedRatio = Math.max(0, Math.min(1, (speed - 17) / 24));
@@ -3388,6 +3432,20 @@ document.getElementById('btn-photo').addEventListener('click', enterPhotoMode);
 document.getElementById('btn-menu-photo').addEventListener('click', enterPhotoMode);
 document.getElementById('btn-exit-photo').addEventListener('click', exitPhotoMode);
 document.getElementById('btn-board').addEventListener('click', activateBoard);
+document.getElementById('btn-headstart').addEventListener('click', () => {
+  if (state !== 'playing' || headstartTimer <= 0 || jetpackTimer > 0 || save.totalCoins < 100) return;
+  save.totalCoins -= 100;
+  persistSave();
+  syncMenuStats();
+  headstartTimer = 0;
+  jetpackTimer = 5.5;
+  const hsBtn = document.getElementById('btn-headstart');
+  if (hsBtn) hsBtn.classList.add('hidden');
+  sfx.powerup();
+  haptic([20, 40, 20]);
+  spawnBurst(new THREE.Vector3(playerX, playerY + 1.0, 0), 0xffb347, 18, 9);
+  showToast('شروع سریع جت‌پکی! 🚀');
+});
 
 document.getElementById('btn-open-levels').addEventListener('click', () => {
   renderLevelsGrid();
