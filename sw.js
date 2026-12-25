@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-823497725a';
+const CACHE_VERSION = 'nikan-run-008e5fe181';
 
 // <AUTO-ASSETS-START>
 const CORE_ASSETS = [
@@ -51,9 +51,11 @@ const CORE_ASSETS = [
   './src/data/save.js',
   './src/game.js',
   './src/styles.css',
+  './src/systems/audio-math.js',
   './src/systems/audio.js',
   './src/systems/chaser.js',
   './src/systems/collectibles.js',
+  './src/systems/music.js',
   './src/systems/obstacles.js',
   './src/ui/overlays.js',
   './src/world/particles.js',
