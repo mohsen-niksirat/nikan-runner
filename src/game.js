@@ -1152,9 +1152,11 @@ function buildChunk(idx) {
     pool.position.set(side * (ROAD_WIDTH * 0.5 - 1.55), 0.02, lampZ);
     g.add(pool);
 
-    // Cherry blossom tree in sleek planter along the boulevard!
+    // Cherry blossom / stylized Synty tree in sleek planter along the boulevard!
     if (idx % 2 === 0 || side > 0) {
-      g.add(buildTree(side * (ROAD_WIDTH * 0.5 + 3.2), CHUNK_LEN * 0.18));
+      const slot = buildTree(side * (ROAD_WIDTH * 0.5 + 3.2), CHUNK_LEN * 0.18);
+      g.add(slot);
+      treeSlots.push(slot);
     }
 
     // Layered realistic skyscrapers
@@ -1773,6 +1775,9 @@ const powerups = [];
 let propTramTemplate = null;
 let propBarrierTemplate = null;
 let propTeddyTemplate = null;
+let propJeepTemplate = null;
+let propTreeTemplate = null;
+const treeSlots = []; // Upgrade existing marshmallow trees live once prop_tree.glb finishes loading!
 
 function loadProps() {
   sharedLoader.load('./assets/prop_tram.glb', (gltf) => {
@@ -1802,6 +1807,48 @@ function loadProps() {
     box.getCenter(center);
     model.position.sub(center);
     propTeddyTemplate = model;
+  });
+
+  // Synty Explorer 4x4 Jeep (converted from .unitypackage via baku Blender -> Draco WebP GLB!)
+  sharedLoader.load('./assets/prop_jeep.glb', (gltf) => {
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const targetH = 2.05;
+    model.scale.setScalar(size.y > 0.001 ? targetH / size.y : 1);
+    model.updateMatrixWorld(true);
+    const g = new THREE.Box3().setFromObject(model);
+    const c = new THREE.Vector3();
+    g.getCenter(c);
+    model.position.x -= c.x;
+    model.position.z -= c.z;
+    model.position.y -= g.min.y;
+    propJeepTemplate = model;
+  });
+
+  // Synty Polygon Generic real 3D tree (replaces marshmallow blob trees live!)
+  sharedLoader.load('./assets/prop_tree.glb', (gltf) => {
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const targetH = 6.2;
+    model.scale.setScalar(size.y > 0.001 ? targetH / size.y : 1);
+    model.updateMatrixWorld(true);
+    const g = new THREE.Box3().setFromObject(model);
+    const c = new THREE.Vector3();
+    g.getCenter(c);
+    model.position.x -= c.x;
+    model.position.z -= c.z;
+    model.position.y -= g.min.y;
+    propTreeTemplate = model;
+    treeSlots.forEach((slot) => {
+      slot.clear();
+      const t = propTreeTemplate.clone(true);
+      t.rotation.y = Math.random() * Math.PI * 2;
+      slot.add(t);
+    });
   });
 }
 
@@ -1869,6 +1916,16 @@ function makeOverheadGate() {
 
 function makeCyberTram() {
   const g = new THREE.Group();
+  // Mix in our Blender-converted Synty 4x4 Jeep (~30% of spawns) for awesome variety!
+  if (propJeepTemplate && Math.random() < 0.30) {
+    g.add(propJeepTemplate.clone(true));
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.2), mats.headlightPool);
+    beam.rotation.x = -Math.PI / 2;
+    beam.position.set(0, 0.03, 4.4);
+    g.add(beam);
+    g.userData = { type: 'tram', halfW: 1.04, height: 2.08, halfD: 2.35 };
+    return g;
+  }
   if (propTramTemplate) {
     g.add(propTramTemplate.clone(true));
     const len = 8.8;

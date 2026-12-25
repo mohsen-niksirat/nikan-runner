@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-v38';
+const CACHE_VERSION = 'nikan-run-v39';
 
 const CORE_ASSETS = [
   './',
@@ -36,6 +36,8 @@ const CORE_ASSETS = [
   './assets/prop_tram.glb',
   './assets/prop_barrier.glb',
   './assets/prop_teddy_coin.glb',
+  './assets/prop_jeep.glb',
+  './assets/prop_tree.glb',
   './vendor/three/three.module.js',
   './vendor/three/addons/loaders/GLTFLoader.js',
   './vendor/three/addons/loaders/DRACOLoader.js',
