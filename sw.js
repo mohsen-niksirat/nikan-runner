@@ -1,69 +1,88 @@
-const CACHE_VERSION = 'nikan-run-v43';
+const CACHE_VERSION = 'nikan-run-8f142cd33d';
 
+// <AUTO-ASSETS-START>
 const CORE_ASSETS = [
   './',
-  './index.html',
-  './manifest.webmanifest',
-  './src/styles.css',
-  './src/config.js',
-  './src/game.js',
-  './src/core/constants.js',
-  './src/core/state.js',
-  './src/core/animations.js',
-  './src/core/physics.js',
-  './src/core/loop.js',
-  './src/data/save.js',
-  './src/systems/audio.js',
-  './src/systems/chaser.js',
-  './src/systems/obstacles.js',
-  './src/systems/collectibles.js',
-  './src/world/scene.js',
-  './src/ui/overlays.js',
-  './assets/nikan_run.glb',
-  './assets/nikan_walk.glb',
-  './assets/nikan_jump.glb',
-  './assets/nikan_slide.glb',
-  './assets/nikan_dance.glb',
-  './assets/reyhaneh_run.glb',
-  './assets/reyhaneh_walk.glb',
-  './assets/reyhaneh_jump.glb',
-  './assets/reyhaneh_slide.glb',
-  './assets/reyhaneh_dance.glb',
-  './assets/fereshteh_run.glb',
-  './assets/fereshteh_walk.glb',
-  './assets/fereshteh_jump.glb',
-  './assets/fereshteh_dance.glb',
-  './assets/yaser_run.glb',
-  './assets/yaser_walk.glb',
-  './assets/yaser_jump.glb',
-  './assets/yaser_slide.glb',
-  './assets/yaser_dance.glb',
-  './assets/amin_run.glb',
-  './assets/amin_walk.glb',
-  './assets/amin_jump.glb',
-  './assets/amin_slide.glb',
   './assets/amin_dance.glb',
+  './assets/amin_jump.glb',
+  './assets/amin_run.glb',
+  './assets/amin_slide.glb',
+  './assets/amin_walk.glb',
   './assets/chaser_model.glb',
   './assets/chaser_run.glb',
-  './assets/prop_tram.glb',
+  './assets/fereshteh_dance.glb',
+  './assets/fereshteh_jump.glb',
+  './assets/fereshteh_run.glb',
+  './assets/fereshteh_walk.glb',
+  './assets/nikan_dance.glb',
+  './assets/nikan_jump.glb',
+  './assets/nikan_run.glb',
+  './assets/nikan_slide.glb',
+  './assets/nikan_walk.glb',
   './assets/prop_barrier.glb',
-  './assets/prop_teddy_coin.glb',
   './assets/prop_jeep.glb',
+  './assets/prop_teddy_coin.glb',
+  './assets/prop_tram.glb',
   './assets/prop_tree.glb',
-  './vendor/three/three.module.js',
-  './vendor/three/addons/loaders/GLTFLoader.js',
-  './vendor/three/addons/loaders/DRACOLoader.js',
-  './vendor/three/addons/controls/OrbitControls.js',
-  './vendor/three/addons/utils/BufferGeometryUtils.js',
-  './vendor/three/addons/environments/RoomEnvironment.js',
+  './assets/reyhaneh_dance.glb',
+  './assets/reyhaneh_jump.glb',
+  './assets/reyhaneh_run.glb',
+  './assets/reyhaneh_slide.glb',
+  './assets/reyhaneh_walk.glb',
+  './assets/yaser_dance.glb',
+  './assets/yaser_jump.glb',
+  './assets/yaser_run.glb',
+  './assets/yaser_slide.glb',
+  './assets/yaser_walk.glb',
+  './icons/apple-touch-icon.png',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon.svg',
+  './index.html',
+  './manifest.webmanifest',
+  './src/config.js',
+  './src/core/animations.js',
+  './src/core/constants.js',
+  './src/core/loop.js',
+  './src/core/physics.js',
+  './src/core/state.js',
+  './src/data/save.js',
+  './src/game.js',
+  './src/styles.css',
+  './src/systems/audio.js',
+  './src/systems/chaser.js',
+  './src/systems/collectibles.js',
+  './src/systems/obstacles.js',
+  './src/ui/overlays.js',
+  './src/world/scene.js',
   './vendor/draco/draco_decoder.js',
   './vendor/draco/draco_decoder.wasm',
   './vendor/draco/draco_wasm_wrapper.js',
-  './icons/icon.svg',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/apple-touch-icon.png',
+  './vendor/three/addons/controls/OrbitControls.js',
+  './vendor/three/addons/environments/RoomEnvironment.js',
+  './vendor/three/addons/loaders/DRACOLoader.js',
+  './vendor/three/addons/loaders/GLTFLoader.js',
+  './vendor/three/addons/utils/BufferGeometryUtils.js',
+  './vendor/three/three.module.js',
 ];
+// <AUTO-ASSETS-END>
+
+function isIndexOrNavigation(req, url) {
+  return (
+    req.mode === 'navigate' ||
+    url.pathname === '/' ||
+    url.pathname.endsWith('/index.html') ||
+    url.pathname.endsWith('/nikan-runner/')
+  );
+}
+
+function isImmutableBinary(url) {
+  return (
+    url.pathname.includes('/assets/') && url.pathname.endsWith('.glb')
+  ) || (
+    url.pathname.includes('/vendor/') || url.pathname.includes('/icons/')
+  );
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -99,19 +118,51 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
+  // 1) index.html & navigations -> network-first (always fetch latest shell, fallback offline)
+  if (isIndexOrNavigation(req, url)) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put('./index.html', clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match('./index.html', { ignoreSearch: true }))
+    );
+    return;
+  }
+
+  // 2) assets/*.glb, vendor/**, icons/** -> cache-first inside versioned cache
+  if (isImmutableBinary(url)) {
+    event.respondWith(
+      caches.match(req, { ignoreSearch: true }).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put(req, clone));
+          }
+          return res;
+        });
+      })
+    );
+    return;
+  }
+
+  // 3) src/*.js, src/*.css, manifest -> stale-while-revalidate (instant offline + fresh update)
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((cached) => {
-      if (cached) return cached;
-      return fetch(req).then((res) => {
-        if (res && res.ok) {
-          const clone = res.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put(req, clone));
-        }
-        return res;
-      }).catch(() => {
-        if (req.mode === 'navigate') return caches.match('./index.html');
-        return new Response('Offline', { status: 503 });
-      });
-    })
+    caches.open(CACHE_VERSION).then((cache) =>
+      cache.match(req, { ignoreSearch: true }).then((cached) => {
+        const network = fetch(req)
+          .then((res) => {
+            if (res && res.ok) cache.put(req, res.clone());
+            return res;
+          })
+          .catch(() => cached || new Response('Offline', { status: 503 }));
+        return cached || network;
+      })
+    )
   );
 });
