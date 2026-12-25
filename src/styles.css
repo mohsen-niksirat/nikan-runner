@@ -364,7 +364,7 @@ html, body {
   align-items: center;
   gap: 10px;
   width: 100%;
-  max-width: 460px;
+  max-width: min(680px, 94vw);
   align-self: center;
 }
 .menu-quick-tabs {
@@ -379,13 +379,13 @@ html, body {
 .menu-quick-tabs::-webkit-scrollbar { display: none; }
 .tab-chip {
   white-space: nowrap;
-  padding: 7px 11px;
+  padding: 6px 10px;
   border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--ink);
   font-family: var(--font-fa);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 600;
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);

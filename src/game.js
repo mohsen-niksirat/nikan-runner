@@ -804,7 +804,34 @@ const mats = {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }),
+  coinGlow: new THREE.SpriteMaterial({
+    map: glowTex,
+    color: 0xffd15c,
+    transparent: true,
+    opacity: 0.42,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  }),
 };
+
+/* ---------- Single Shared GLTF + Draco Loader (Instant WASM Reuse!) ---------- */
+const sharedDraco = new DRACOLoader();
+sharedDraco.setDecoderPath('./vendor/draco/');
+const sharedLoader = new GLTFLoader();
+sharedLoader.setDRACOLoader(sharedDraco);
+
+/* ---------- Cached Power-Up Materials (Zero Per-Spawn Allocations!) ---------- */
+const mysteryBoxMat = new THREE.MeshStandardMaterial({ color: 0x9b5cff, emissive: 0x7d3cff, emissiveIntensity: 0.72, roughness: 0.22, metalness: 0.6 });
+const powerupMatCache = new Map();
+function getPowerupMats(color) {
+  if (!powerupMatCache.has(color)) {
+    powerupMatCache.set(color, {
+      core: new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.78, roughness: 0.18, metalness: 0.7 }),
+      ring: new THREE.MeshBasicMaterial({ color }),
+    });
+  }
+  return powerupMatCache.get(color);
+}
 
 /* ---------- Rich Realistic City Chunks (SHUTO × git.gp) ---------- */
 const chunks = [];
@@ -1197,12 +1224,7 @@ let chaserAlertTimer = 0; // >0 means villain is actively close behind (2nd hit 
 let slowdownTimer = 0;    // >0 means Nikan just stumbled and is running slower
 
 function loadChaser() {
-  const draco = new DRACOLoader();
-  draco.setDecoderPath('./vendor/draco/');
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(draco);
-
-  loader.load('./assets/chaser_model.glb', (gltf) => {
+  sharedLoader.load('./assets/chaser_model.glb', (gltf) => {
     const model = gltf.scene;
     model.traverse((obj) => {
       if (obj.isMesh) {
@@ -1227,7 +1249,7 @@ function loadChaser() {
     chaserAnchor.add(model);
 
     // Load matching 113-joint Running animation clip
-    loader.load('./assets/chaser_run.glb', (animGltf) => {
+    sharedLoader.load('./assets/chaser_run.glb', (animGltf) => {
       if (animGltf.animations && animGltf.animations.length > 0) {
         chaserMixer = new THREE.AnimationMixer(model);
         chaserAction = chaserMixer.clipAction(animGltf.animations[0]);
@@ -1247,6 +1269,8 @@ let mixer = null;
 const animActions = {};
 let activeAction = null;
 let isRigged = false;
+let charLoadToken = 0; // Prevents async race condition where rapid switching fuses two characters!
+const characterCache = new Map(); // Instant 0ms switching once a character is loaded!
 
 function stripRootDrift(clip, yawOffsetRad = 0) {
   // Prevent AI-rigged animation clips from drifting Nikan sideways or facing angled (e.g. Regular_Jump baked -36° Hips yaw!)
@@ -1296,14 +1320,95 @@ function playAnim(name, speed = 1, fade = 0.2) {
   activeAction = next;
 }
 
-function loadCharacter(isSwap = false) {
-  const activeChar = CHARACTER_ROSTER.find((c) => c.id === save.selectedChar) || CHARACTER_ROSTER[0];
-  const draco = new DRACOLoader();
-  draco.setDecoderPath('./vendor/draco/'); // 100% offline local decoder!
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(draco);
+function ensureMissingClips(activeChar, entry, token) {
+  const extraClips = [
+    { key: 'walk', url: activeChar.modelWalk, once: false, yawOffset: 0 },
+    { key: 'jump', url: activeChar.modelJump, once: true, yawOffset: ((activeChar.jumpYawOffsetDeg || 0) * Math.PI) / 180 },
+    { key: 'slide', url: activeChar.modelSlide, once: true, yawOffset: 0 },
+    { key: 'dance', url: activeChar.modelDance, once: false, yawOffset: 0 },
+  ].filter((c) => !!c.url && !entry.clips[c.key]);
 
-  // Cleanly remove previous character when hot-swapping from Characters menu
+  if (extraClips.length === 0) return;
+
+  extraClips.forEach((meta) => {
+    sharedLoader.load(
+      meta.url,
+      (clipGltf) => {
+        if (clipGltf.animations && clipGltf.animations.length > 0) {
+          const cleanClip = stripRootDrift(clipGltf.animations[0].clone(), meta.yawOffset || 0);
+          entry.clips[meta.key] = cleanClip;
+          if (token === charLoadToken && mixer && !animActions[meta.key]) {
+            const action = mixer.clipAction(cleanClip);
+            action.enabled = false;
+            if (meta.once) {
+              action.setLoop(THREE.LoopOnce, 1);
+              action.clampWhenFinished = true;
+            }
+            animActions[meta.key] = action;
+            if (meta.key === 'walk' && state === 'menu') {
+              playAnim('walk', 1.08, 0.16);
+            }
+            rigStatusEl.textContent = `${activeChar.name}: ${Object.keys(animActions).length} انیمیشن (آماده ✓)`;
+          }
+        }
+      },
+      undefined,
+      () => {}
+    );
+  });
+}
+
+function mountCachedCharacter(activeChar, entry, isSwap, token) {
+  // Always clear EVERY child from characterAnchor so two characters can NEVER overlap!
+  if (mixer) {
+    mixer.stopAllAction();
+    mixer = null;
+  }
+  Object.keys(animActions).forEach((k) => { delete animActions[k]; });
+  activeAction = null;
+  characterAnchor.clear();
+
+  characterModel = entry.model;
+  characterBaseY = entry.baseY;
+  characterAnchor.rotation.y = state === 'menu' ? (save.flip180 ? Math.PI : 0) : (save.flip180 ? 0 : Math.PI);
+  characterAnchor.add(entry.model);
+
+  if (entry.clips.run) {
+    isRigged = true;
+    mixer = new THREE.AnimationMixer(entry.model);
+    Object.entries(entry.clips).forEach(([key, clip]) => {
+      const action = mixer.clipAction(clip);
+      action.enabled = false;
+      if (key === 'jump' || key === 'slide') {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+      }
+      animActions[key] = action;
+    });
+    const initialAnim = (state === 'menu' && animActions.walk) ? 'walk' : 'run';
+    playAnim(initialAnim, initialAnim === 'walk' ? 1.08 : 1.0, 0.05);
+    rigStatusEl.textContent = `${activeChar.name}: ${Object.keys(animActions).length} انیمیشن (آماده ✓)`;
+    ensureMissingClips(activeChar, entry, token);
+  } else {
+    isRigged = false;
+  }
+
+  loadingBar.style.width = '100%';
+  if (!isSwap) setTimeout(() => loadingScreen.classList.add('done'), 180);
+  else showToast(`${activeChar.name} ✓`);
+}
+
+function loadCharacter(isSwap = false) {
+  const token = ++charLoadToken; // Monotonic guard cancels ALL stale in-flight swaps!
+  const activeChar = CHARACTER_ROSTER.find((c) => c.id === save.selectedChar) || CHARACTER_ROSTER[0];
+
+  // Instant 0ms swap from in-memory cache!
+  if (characterCache.has(activeChar.id)) {
+    mountCachedCharacter(activeChar, characterCache.get(activeChar.id), isSwap, token);
+    return;
+  }
+
+  // Clear previous character immediately during load so two rigs never collide
   if (isSwap) {
     if (mixer) {
       mixer.stopAllAction();
@@ -1312,18 +1417,19 @@ function loadCharacter(isSwap = false) {
     Object.keys(animActions).forEach((k) => { delete animActions[k]; });
     activeAction = null;
     isRigged = false;
-    if (characterModel) {
-      characterAnchor.remove(characterModel);
-      characterModel = null;
-    }
+    characterAnchor.clear();
+    characterModel = null;
     showToast(`در حال بارگذاری ${activeChar.name}...`);
   } else {
-    loadingStatus.textContent = `در حال بارگذاری مدل ${activeChar.name}...`;
+    loadingStatus.textContent = `در حال بارگذاری ${activeChar.name}...`;
   }
-  loader.load(
+
+  sharedLoader.load(
     activeChar.modelRun,
     (gltf) => {
+      if (token !== charLoadToken) return; // Stale request — discard cleanly!
       loadingBar.style.width = '68%';
+
       const model = gltf.scene;
       model.traverse((obj) => {
         if (obj.isMesh) {
@@ -1344,78 +1450,68 @@ function loadCharacter(isSwap = false) {
       model.position.x -= center.x;
       model.position.z -= center.z;
       model.position.y -= grounded.min.y;
-      characterBaseY = model.position.y;
 
-      characterAnchor.rotation.y = save.flip180 ? 0 : Math.PI;
-      characterAnchor.add(model);
-      characterModel = model;
-
+      const entry = { model, baseY: model.position.y, clips: {} };
       if (gltf.animations && gltf.animations.length > 0) {
-        isRigged = true;
-        mixer = new THREE.AnimationMixer(model);
-        animActions.run = mixer.clipAction(gltf.animations[0]);
-        animActions.run.enabled = false;
-        playAnim('run', 1, 0.01);
-        rigStatusEl.textContent = 'مدل ریگ‌شده متصل شد (دویدن ✓)';
+        entry.clips.run = gltf.animations[0].clone();
       }
+      characterCache.set(activeChar.id, entry);
 
-      // Attach extra 52-joint animation clips (Walk, Jump, Slide, Dance) to the same AnimationMixer!
-      const extraClips = [
-        { key: 'walk', url: activeChar.modelWalk, once: false, yawOffset: 0 },
-        { key: 'jump', url: activeChar.modelJump, once: true, yawOffset: ((activeChar.jumpYawOffsetDeg || 0) * Math.PI) / 180 },
-        { key: 'slide', url: activeChar.modelSlide, once: true, yawOffset: 0 },
-        { key: 'dance', url: activeChar.modelDance, once: false, yawOffset: 0 },
-      ].filter((c) => !!c.url);
+      // Show character IMMEDIATELY without blocking on secondary clips!
+      mountCachedCharacter(activeChar, entry, isSwap, token);
 
-      if (extraClips.length > 0 && isRigged) {
-        loadingStatus.textContent = 'اتصال انیمیشن‌های راه رفتن، پرش و سر خوردن...';
-        let done = 0;
-        const finishLoad = () => {
-          done += 1;
-          loadingBar.style.width = `${68 + Math.round((done / extraClips.length) * 32)}%`;
-          if (done >= extraClips.length) {
-            const loadedKeys = Object.keys(animActions).length;
-            rigStatusEl.textContent = `${activeChar.name}: ریگ ۵۲ مفصلی (${loadedKeys} انیمیشن ✓)`;
-            if (state === 'menu' && animActions.walk) playAnim('walk', 1.08, 0.2);
-            loadingBar.style.width = '100%';
-            if (!isSwap) setTimeout(() => loadingScreen.classList.add('done'), 220);
-            else showToast(`${activeChar.name} انتخاب شد! ✨`);
-          }
-        };
-
-        extraClips.forEach((entry) => {
-          loader.load(
-            entry.url,
-            (clipGltf) => {
-              if (clipGltf.animations && clipGltf.animations.length > 0) {
-                const cleanClip = stripRootDrift(clipGltf.animations[0].clone(), entry.yawOffset || 0);
-                const action = mixer.clipAction(cleanClip);
-                action.enabled = false;
-                if (entry.once) {
-                  action.setLoop(THREE.LoopOnce, 1);
-                  action.clampWhenFinished = true;
-                }
-                animActions[entry.key] = action;
-              }
-              finishLoad();
-            },
-            undefined,
-            finishLoad
-          );
-        });
-      } else {
-        loadingBar.style.width = '100%';
-        setTimeout(() => loadingScreen.classList.add('done'), 220);
+      // Quietly prefetch other characters in background after initial boot!
+      if (!isSwap) {
+        setTimeout(() => prefetchNextCharacter(activeChar.id), 1600);
       }
     },
     (xhr) => {
-      if (xhr.total > 0) loadingBar.style.width = `${Math.min(62, Math.round((xhr.loaded / xhr.total) * 58) + 4)}%`;
+      if (token === charLoadToken && xhr.total > 0) {
+        loadingBar.style.width = `${Math.min(62, Math.round((xhr.loaded / xhr.total) * 58) + 4)}%`;
+      }
     },
     () => {
+      if (token !== charLoadToken) return;
       loadingStatus.textContent = 'خطا در بارگذاری مدل';
       setTimeout(() => loadingScreen.classList.add('done'), 400);
     }
   );
+}
+
+// Quietly warm up remaining characters in background so carousel arrows feel instant!
+function prefetchNextCharacter(excludeId) {
+  const queue = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault && c.id !== excludeId && !characterCache.has(c.id));
+  if (queue.length === 0) return;
+  const ch = queue[0];
+  sharedLoader.load(ch.modelRun, (gltf) => {
+    if (characterCache.has(ch.id)) return;
+    const model = gltf.scene;
+    model.traverse((obj) => {
+      if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
+    });
+    const box = new THREE.Box3().setFromObject(model);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const scale = size.y > 0.001 ? ch.targetHeight / size.y : 1;
+    model.scale.setScalar(scale);
+    model.updateMatrixWorld(true);
+    const grounded = new THREE.Box3().setFromObject(model);
+    const center = new THREE.Vector3();
+    grounded.getCenter(center);
+    model.position.x -= center.x;
+    model.position.z -= center.z;
+    model.position.y -= grounded.min.y;
+    const entry = { model, baseY: model.position.y, clips: {} };
+    if (gltf.animations && gltf.animations.length > 0) entry.clips.run = gltf.animations[0].clone();
+    characterCache.set(ch.id, entry);
+    // Load walk clip too so menu preview walks immediately on swap!
+    if (ch.modelWalk) {
+      sharedLoader.load(ch.modelWalk, (wg) => {
+        if (wg.animations && wg.animations.length > 0) entry.clips.walk = stripRootDrift(wg.animations[0].clone(), 0);
+      });
+    }
+    setTimeout(() => prefetchNextCharacter(excludeId), 1200);
+  });
 }
 
 /* ---------- Obstacles, Teddy Coins & Power-Ups ---------- */
@@ -1429,12 +1525,7 @@ let propBarrierTemplate = null;
 let propTeddyTemplate = null;
 
 function loadProps() {
-  const draco = new DRACOLoader();
-  draco.setDecoderPath('./vendor/draco/');
-  const loader = new GLTFLoader();
-  loader.setDRACOLoader(draco);
-
-  loader.load('./assets/prop_tram.glb', (gltf) => {
+  sharedLoader.load('./assets/prop_tram.glb', (gltf) => {
     const model = gltf.scene;
     model.traverse((obj) => {
       if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
@@ -1444,7 +1535,7 @@ function loadProps() {
     propTramTemplate = model;
   });
 
-  loader.load('./assets/prop_barrier.glb', (gltf) => {
+  sharedLoader.load('./assets/prop_barrier.glb', (gltf) => {
     const model = gltf.scene;
     model.traverse((obj) => {
       if (obj.isMesh) { obj.castShadow = true; obj.receiveShadow = true; }
@@ -1454,7 +1545,7 @@ function loadProps() {
     propBarrierTemplate = model;
   });
 
-  loader.load('./assets/prop_teddy_coin.glb', (gltf) => {
+  sharedLoader.load('./assets/prop_teddy_coin.glb', (gltf) => {
     const model = gltf.scene;
     const box = new THREE.Box3().setFromObject(model);
     const center = new THREE.Vector3();
@@ -1683,16 +1774,7 @@ const teddyTemplate = (() => {
 function spawnCoin(lane, z, y = 1.02) {
   const c = (propTeddyTemplate || teddyTemplate).clone(true);
   c.position.set(LANES[lane], y, z);
-  const halo = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: glowTex,
-      color: 0xffd15c,
-      transparent: true,
-      opacity: 0.42,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    })
-  );
+  const halo = new THREE.Sprite(mats.coinGlow);
   halo.scale.set(1.25, 1.25, 1);
   c.add(halo);
   c.userData = { baseY: y, phase: z * 0.3 };
@@ -1744,16 +1826,12 @@ function spawnPowerup(lane, z) {
   const pick = types[Math.floor(Math.random() * types.length)];
   const g = new THREE.Group();
   if (pick.id === 'mystery') {
-    const box = new THREE.Mesh(
-      new THREE.BoxGeometry(0.76, 0.76, 0.76),
-      new THREE.MeshStandardMaterial({ color: 0x9b5cff, emissive: 0x7d3cff, emissiveIntensity: 0.72, roughness: 0.22, metalness: 0.6 })
-    );
-    g.add(box);
-    const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 0.8), mats.gold);
-    g.add(ribbon);
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.76, 0.76), mysteryBoxMat));
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 0.8), mats.gold));
   } else {
-    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), new THREE.MeshStandardMaterial({ color: pick.color, emissive: pick.color, emissiveIntensity: 0.78, roughness: 0.18, metalness: 0.7 })));
-    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 8, 22), new THREE.MeshBasicMaterial({ color: pick.color })));
+    const pm = getPowerupMats(pick.color);
+    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), pm.core));
+    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 8, 22), pm.ring));
   }
   g.position.set(LANES[lane], 1.25, z);
   g.userData = { ...pick, baseY: 1.25 };
@@ -2305,10 +2383,14 @@ function startRun(mode = runMode) {
 
   menuOverlay.classList.add('hidden');
   levelsOverlay.classList.add('hidden');
+  shopOverlay.classList.add('hidden');
+  missionsOverlay.classList.add('hidden');
+  leaderboardOverlay.classList.add('hidden');
   charsOverlay.classList.add('hidden');
   gameoverOverlay.classList.add('hidden');
   pauseOverlay.classList.add('hidden');
   photoBar.classList.add('hidden');
+  ghostGroup.visible = false;
   hud.classList.remove('hidden');
   stageProgressWrap.classList.toggle('hidden', runMode !== 'stage');
   zoneBadge.classList.toggle('hidden', runMode === 'stage');
@@ -2442,6 +2524,8 @@ function triggerHit(impactPos, fatal = false) {
 }
 
 function togglePause() {
+  if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
+
   if (state === 'playing') {
     state = 'paused';
     pauseOverlay.classList.remove('hidden');
@@ -2471,6 +2555,8 @@ function exitPhotoMode() {
   orbit.enabled = false;
   photoBar.classList.add('hidden');
   state = prevState === 'playing' ? 'playing' : 'menu';
+  if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
+
   if (state === 'playing') {
     hud.classList.remove('hidden');
     touchControls.classList.toggle('hidden', !save.showTouchPad);
@@ -2484,6 +2570,11 @@ function returnToMenu() {
   clearEntities();
   finishArch.visible = false;
   menuPullTime = 0;
+  menuOrbitYaw = 0;
+  menuOrbitPitch = 0;
+  menuOrbitIdleTimer = 0;
+  ghostGroup.visible = false;
+  sfx.updateAmbience(false, 0, 0);
   laneIdx = 1;
   playerX = 0;
   playerY = 0;
@@ -2597,6 +2688,8 @@ function animate(now) {
       bursts.splice(i, 1);
     }
   }
+
+  if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
 
   if (state === 'playing') {
     const activeBoard = activeBoardTimer > 0 ? getActiveBoard() : null;
@@ -3210,7 +3303,8 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (k === 'p') return enterPhotoMode();
-  if ((k === 'enter' || k === ' ') && (state === 'menu' || state === 'gameover')) return startRun(runMode);
+  const anyModalOpen = [levelsOverlay, shopOverlay, missionsOverlay, leaderboardOverlay, charsOverlay, exitOverlay, settingsDrawer].some((el) => !el.classList.contains('hidden'));
+  if ((k === 'enter' || k === ' ') && !anyModalOpen && (state === 'menu' || state === 'gameover')) return startRun(runMode);
   if (state !== 'playing') return;
   if (k === 'a' || k === 'arrowleft') moveLane(-1);
   if (k === 'd' || k === 'arrowright') moveLane(1);
@@ -3325,6 +3419,8 @@ window.addEventListener('popstate', () => {
     exitPhotoMode();
     return pushGuardState();
   }
+  if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
+
   if (state === 'playing') {
     togglePause();
     return pushGuardState();
@@ -3359,6 +3455,10 @@ if ('serviceWorker' in navigator) {
     });
   });
 }
+
+/* ---------- Sync Saved Settings UI on Boot ---------- */
+document.querySelectorAll('[data-mood]').forEach((el) => el.classList.toggle('active', el.dataset.mood === save.moodMode));
+document.querySelectorAll('[data-cam]').forEach((el) => el.classList.toggle('active', el.dataset.cam === save.cameraMode));
 
 /* ---------- Boot ---------- */
 loadCharacter();
