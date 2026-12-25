@@ -42,6 +42,8 @@ import {
   ghostGroup,
   playerSpot,
   sunLight,
+  speedStreaks,
+  sharedTime,
   updateMood,
   applyChunkLOD,
   prepareFrustum,
@@ -741,6 +743,12 @@ function animate(now) {
     cullEntities(obstacles);
     cullEntities(coins);
     cullEntities(powerups);
+    const streakIntensity = Math.max(0, Math.min(1, (rt.speed - 19) / 10));
+    speedStreaks.mat.uniforms.uTime.value = sharedTime.value;
+    speedStreaks.mat.uniforms.uIntensity.value = streakIntensity;
+    speedStreaks.mesh.visible = streakIntensity > 0.01;
+  } else {
+    speedStreaks.mesh.visible = false;
   }
   updateDynamicResolution(dt);
   renderer.render(scene, camera);

@@ -10,6 +10,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { ROAD_WIDTH, CHUNK_LEN, CHUNK_COUNT, POOL_SIZE, MOODS, MOOD_ORDER } from '../core/constants.js';
 import { save, getActiveBoard } from '../data/save.js';
 import { rt } from '../core/state.js';
+import { createSpeedStreaks, createNeonMaterial, patchWetRoadMaterial } from './shaders.js';
 
 export const canvas = document.getElementById('game-canvas');
 
@@ -360,6 +361,14 @@ const glowTex = makeGlowSpriteTexture();
 const hazardTex = makeHazardStripeTexture();
 const reflTex = makeReflectionStripTexture();
 
+export const sharedTime = { value: 0 };
+const roadShaderUniforms = {
+  sunColor: { value: new THREE.Color(MOODS.dusk.sunColor) },
+  neonA: { value: new THREE.Color(MOODS.dusk.neonA) },
+  neonB: { value: new THREE.Color(MOODS.dusk.neonB) },
+  time: sharedTime,
+};
+
 /* ---------- Materials ---------- */
 export const mats = {
   road: new THREE.MeshStandardMaterial({
@@ -373,8 +382,8 @@ export const mats = {
   }),
   concrete: new THREE.MeshStandardMaterial({ color: 0x353947, roughness: 0.82, metalness: 0.1 }),
   steel: new THREE.MeshStandardMaterial({ color: 0x262d3d, roughness: 0.34, metalness: 0.78 }),
-  neonA: new THREE.MeshBasicMaterial({ color: MOODS.dusk.neonA }),
-  neonB: new THREE.MeshBasicMaterial({ color: MOODS.dusk.neonB }),
+  neonA: createNeonMaterial(MOODS.dusk.neonA, sharedTime, 0.22, 2.2),
+  neonB: createNeonMaterial(MOODS.dusk.neonB, sharedTime, 0.18, 1.7),
   facades: facadeSets.map(
     (f) =>
       new THREE.MeshStandardMaterial({
@@ -420,11 +429,11 @@ export const mats = {
   }),
   hazard: new THREE.MeshStandardMaterial({
     map: hazardTex,
-    roughness: 0.42,
+    roughness: 0.36,
     metalness: 0.35,
-    emissive: new THREE.Color(0xff4a2a),
+    emissive: new THREE.Color(0xff522e),
     emissiveMap: hazardTex,
-    emissiveIntensity: 0.25,
+    emissiveIntensity: 0.56,
   }),
   reflA: new THREE.MeshBasicMaterial({
     map: reflTex,
@@ -459,6 +468,13 @@ export const mats = {
     depthWrite: false,
   }),
 };
+
+// Inject cheap wet-puddle sunset reflection & neon sheen into road PBR material
+patchWetRoadMaterial(mats.road, roadShaderUniforms);
+
+// Fullscreen GLSL edge speed streaks (added to scene, gated by quality & speed)
+export const speedStreaks = createSpeedStreaks();
+scene.add(speedStreaks.mesh);
 
 /* ---------- Shared GLTF + Draco Loader ---------- */
 export const sharedDraco = new DRACOLoader();
@@ -944,8 +960,14 @@ export function updateMood(dt, onZoneChange) {
   lerpColor(mats.road.color, target.roadTint, a);
   mats.road.roughness += (target.roadRoughness - mats.road.roughness) * a;
   mats.road.metalness += (target.roadMetalness - mats.road.metalness) * a;
-  lerpColor(mats.neonA.color, target.neonA, a);
-  lerpColor(mats.neonB.color, target.neonB, a);
+  lerpColor(mats.neonA.uniforms.uColor.value, target.neonA, a);
+  lerpColor(mats.neonB.uniforms.uColor.value, target.neonB, a);
+  lerpColor(roadShaderUniforms.sunColor.value, target.sunColor, a);
+  lerpColor(roadShaderUniforms.neonA.value, target.neonA, a);
+  lerpColor(roadShaderUniforms.neonB.value, target.neonB, a);
+  lerpColor(speedStreaks.mat.uniforms.uColorA.value, target.neonB, a);
+  lerpColor(speedStreaks.mat.uniforms.uColorB.value, target.neonA, a);
+  sharedTime.value += dt;
   lerpColor(mats.reflA.color, target.neonA, a);
   lerpColor(mats.reflB.color, target.neonB, a);
   lerpColor(mats.treeBloom.color, target.treeColor, a);
