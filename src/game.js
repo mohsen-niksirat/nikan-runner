@@ -1314,6 +1314,8 @@ buddyGroup.position.set(0.88, 2.05, 0.15);
 playerRoot.add(buddyGroup);
 let buddyGiftTimer = 12;
 let headstartTimer = 0;
+let rivalLaneX = LANES[2];
+let rivalHopY = 0;
 
 /* ---------- Villain Chaser (sword f — 113-joint Rigged Model) ---------- */
 const chaserRoot = new THREE.Group();
@@ -2924,10 +2926,12 @@ function animate(now) {
     const charScoreMult = getActiveChar().perk === 'score_boost' ? 1.5 : 1;
     score += speed * dt * 1.6 * multiplier * boardScoreMult * charScoreMult;
 
-    // Companion Flying Mini-Teddy gently floats beside shoulder & gifts +1 coin every 12s!
+    // Companion Flying Mini-Teddy: gifts +1 coin every 12s AND warns (red halo) when an oncoming tram is ahead in your lane!
     buddyGroup.visible = true;
     buddyGroup.position.set(0.88 + Math.sin(now * 0.0022) * 0.12, 1.98 + Math.sin(now * 0.004) * 0.14, 0.12);
     buddyGroup.rotation.y = now * 0.0018;
+    const dangerAhead = obstacles.some((o) => o.userData.type === 'tram' && o.userData.oncomingSpeed && Math.abs(o.position.x - playerX) < 1.3 && o.position.z < -4 && o.position.z > -42);
+    buddyHalo.material = dangerAhead ? mats.neonA : mats.neonB;
     buddyGiftTimer -= dt;
     if (buddyGiftTimer <= 0) {
       buddyGiftTimer = 12;
@@ -2951,18 +2955,41 @@ function animate(now) {
     const speedRatio = Math.max(0, Math.min(1, (speed - 17) / 24));
     sfx.updateAmbience(true, rainLayer.mat.opacity, speedRatio);
 
-    // Real Family AI Rival paces smoothly in adjacent lane during Endless mode & stages >= 2!
+    // Real Family AI Rival with live OBSTACLE-AVOIDANCE (never clips straight through barriers or trams!)
     if (runMode === 'endless' || currentLevel.id >= 2) {
-      const rivalSpd = normalSpd * (0.97 + Math.sin(now * 0.0005) * 0.06);
+      const rivalSpd = normalSpd * (0.97 + Math.sin(now * 0.0005) * 0.05);
       rivalDist += rivalSpd * dt;
       if (rivalDist < distance - 18) rivalDist = distance + 28;
       if (rivalDist > distance + 55) rivalDist = distance + 16;
       const relZ = distance - rivalDist; // negative = ahead of player
       if (relZ > -58 && relZ < 10) {
         ghostGroup.visible = true;
-        const targetRivalX = laneIdx === 2 ? LANES[0] : LANES[2];
-        ghostGroup.position.x += (targetRivalX - ghostGroup.position.x) * (1 - Math.exp(-dt * 2.5));
-        ghostGroup.position.y = rivalModel ? 0 : Math.abs(Math.sin(now * 0.012)) * 0.14;
+        // Scan upcoming obstacles around the rival's current Z to pick a real open lane!
+        const blocked = [false, false, false];
+        let mustHop = false;
+        let rivalRoofY = 0;
+        for (const o of obstacles) {
+          const d = o.userData;
+          const dz = o.position.z - relZ; // negative = ahead of rival
+          if (dz > -14 && dz < d.halfD + 2.5) {
+            const oLane = LANES.reduce((best, lx, li) => (Math.abs(lx - o.position.x) < Math.abs(LANES[best] - o.position.x) ? li : best), 0);
+            if (d.type === 'tram' || d.type === 'high' || d.type === 'low') {
+              blocked[oLane] = true;
+            }
+            if (Math.abs(o.position.x - ghostGroup.position.x) < d.halfW + 0.35 && Math.abs(dz) < d.halfD + 1.8) {
+              if (d.type === 'low') mustHop = true;
+              else if (d.type === 'tram' || d.type === 'ramp') rivalRoofY = Math.max(rivalRoofY, d.height);
+            }
+          }
+        }
+        // Choose open lane (prefer NOT player's lane so they never overlap)
+        const prefOrder = [0, 2, 1].filter((l) => l !== laneIdx).concat([laneIdx]);
+        const safeLane = prefOrder.find((l) => !blocked[l]);
+        if (safeLane !== undefined) rivalLaneX = LANES[safeLane];
+        ghostGroup.position.x += (rivalLaneX - ghostGroup.position.x) * (1 - Math.exp(-dt * 9));
+        const targetRY = rivalRoofY > 0 ? rivalRoofY : (mustHop ? 1.25 : (rivalModel ? 0 : Math.abs(Math.sin(now * 0.012)) * 0.14));
+        rivalHopY += (targetRY - rivalHopY) * (1 - Math.exp(-dt * 12));
+        ghostGroup.position.y = rivalHopY;
         ghostGroup.position.z = relZ;
       } else {
         ghostGroup.visible = false;
@@ -3275,6 +3302,8 @@ function animate(now) {
   } else if (state === 'celebrate') {
     // Full front-facing victory dance showcase with confetti!
     chaserRoot.visible = false;
+    ghostGroup.visible = false;
+    buddyGroup.visible = false;
     hoverboardGroup.visible = false;
     playerRoot.visible = true;
     playerRoot.position.set(playerX, 0, 0);
@@ -3298,6 +3327,7 @@ function animate(now) {
   } else if (state === 'menu') {
     sfx.updateAmbience(false, 0, 0);
     ghostGroup.visible = false;
+    buddyGroup.visible = false;
     chaserRoot.visible = false;
     playerRoot.visible = true;
     playerRoot.position.set(0, 0, 0);
