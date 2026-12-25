@@ -808,6 +808,7 @@ export function spawnBurst(pos, color, count = 8, speed = 6.5, shape = 0) {
 export const playerRoot = new THREE.Group();
 scene.add(playerRoot);
 export const characterAnchor = new THREE.Group();
+characterAnchor.rotation.order = 'YXZ'; // Clean yaw (facing) -> pitch (Superman/Slide) -> roll (carve)
 playerRoot.add(characterAnchor);
 
 export const shadowMesh = new THREE.Mesh(

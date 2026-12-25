@@ -6,7 +6,7 @@ import { LEVELS } from '../config.js';
 import { LANES } from './constants.js';
 import { save } from '../data/save.js';
 
-const initialLevel = LEVELS[Math.min(save.unlockedLevel - 1, LEVELS.length - 1)];
+const initialLevel = LEVELS[Math.max(0, Math.min((save.unlockedLevel || 1) - 1, LEVELS.length - 1))] || LEVELS[0];
 
 export const rt = {
   state: 'menu', // menu | playing | paused | celebrate | gameover | photo
@@ -25,6 +25,12 @@ export const rt = {
   multiplier: 1,
 
   laneIdx: 1,
+  laneHopTimer: 0,
+  laneHopDuration: 0.25,
+  laneHopY: 0,
+  laneTurnTimer: 0,
+  laneTurnDir: 0,
+  lastDx: 0,
   playerX: 0,
   playerY: 0,
   playerVelY: 0,

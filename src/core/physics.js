@@ -13,6 +13,15 @@ import { spawnBurst, hoverboardGroup, applyEquippedBoardStyle, ghostGroup } from
 import { obstacles, releaseObstacle } from '../systems/obstacles.js';
 
 const _vImpact = new THREE.Vector3();
+let _boardHintAt = 0;
+
+function hintLockedAction(onToast) {
+  if (!onToast) return;
+  const now = performance.now();
+  if (now - _boardHintAt < 1600) return;
+  _boardHintAt = now;
+  onToast(rt.jetpackTimer > 0 ? 'روی جت‌پک فقط تغییر لاین فعاله 🚀' : 'روی هاوربورد پرش و اسلاید غیرفعاله 🛹');
+}
 
 export function getProgressionSpeed(atDistance = rt.distance) {
   const maxSpd = rt.runMode === 'stage' ? rt.currentLevel.maxSpeed : 27.5;
@@ -25,13 +34,23 @@ export function moveLane(dir) {
   const next = Math.max(0, Math.min(2, rt.laneIdx + dir));
   if (next !== rt.laneIdx) {
     rt.laneIdx = next;
+    // Trigger crisp anticipation head-turn + athletic side micro-hop!
+    rt.laneTurnDir = dir;
+    rt.laneTurnTimer = 0.32;
+    if (rt.playerY <= rt.groundY + 0.35 && rt.jetpackTimer <= 0) {
+      rt.laneHopTimer = 0.25;
+      rt.laneHopDuration = 0.25;
+    }
     sfx.lane();
   }
 }
 
-export function doJump() {
+export function doJump(onToast) {
   if (rt.state !== 'playing') return;
-  if (rt.activeBoardTimer > 0 || rt.jetpackTimer > 0) return;
+  if (rt.activeBoardTimer > 0 || rt.jetpackTimer > 0) {
+    hintLockedAction(onToast);
+    return;
+  }
   if (rt.playerY <= rt.groundY + 0.08) {
     rt.isSliding = false;
     rt.slideTimer = 0;
@@ -47,9 +66,12 @@ export function doJump() {
   }
 }
 
-export function doSlide() {
+export function doSlide(onToast) {
   if (rt.state !== 'playing') return;
-  if (rt.activeBoardTimer > 0 || rt.jetpackTimer > 0) return;
+  if (rt.activeBoardTimer > 0 || rt.jetpackTimer > 0) {
+    hintLockedAction(onToast);
+    return;
+  }
   if (rt.isSliding) return;
   if (rt.playerY > rt.groundY + 0.25) rt.playerVelY = Math.min(rt.playerVelY, -32);
   rt.isSliding = true;
@@ -135,7 +157,18 @@ export function updateRivalAvoidance(dt, now, normalSpd) {
 export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
   const targetX = LANES[rt.laneIdx];
   const dx = targetX - rt.playerX;
-  rt.playerX += dx * (1 - Math.exp(-dt * 16));
+  rt.lastDx = dx;
+  rt.playerX += dx * (1 - Math.exp(-dt * 12.2));
+
+  if (rt.laneTurnTimer > 0) rt.laneTurnTimer = Math.max(0, rt.laneTurnTimer - dt);
+  if (rt.laneHopTimer > 0) {
+    rt.laneHopTimer = Math.max(0, rt.laneHopTimer - dt);
+    const u = 1 - rt.laneHopTimer / (rt.laneHopDuration || 0.25);
+    const peak = rt.activeBoardTimer > 0 ? 0.14 : 0.28;
+    rt.laneHopY = Math.sin(u * Math.PI) * peak;
+  } else {
+    rt.laneHopY = 0;
+  }
 
   if (rt.isSliding) {
     rt.slideTimer -= dt;

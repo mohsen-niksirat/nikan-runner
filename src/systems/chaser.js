@@ -63,12 +63,12 @@ export function loadChaser() {
 }
 
 export function resetChaserForStart() {
-  chaserState.alertTimer = 3.2;
+  chaserState.alertTimer = 1.65;
   chaserState.slowdownTimer = 0;
-  chaserState.z = 2.6;
-  chaserState.targetZ = 2.6;
-  chaserState.x = 0;
-  chaserRoot.position.set(0, 0, chaserState.z);
+  chaserState.z = 5.4;
+  chaserState.targetZ = 6.2;
+  chaserState.x = -1.25;
+  chaserRoot.position.set(chaserState.x, 0, chaserState.z);
   chaserRoot.visible = chaserState.ready;
 }
 
@@ -98,13 +98,14 @@ export function updateChaser(dt, speed, playerX, groundY) {
   if (chaserState.alertTimer > 0) {
     chaserState.alertTimer -= dt;
     chaserState.targetZ =
-      chaserState.slowdownTimer > 0 ? 1.95 : 2.15 + Math.max(0, (8.5 - chaserState.alertTimer) * 0.16);
+      chaserState.slowdownTimer > 0 ? 2.15 : 4.2 + Math.max(0, (8.5 - chaserState.alertTimer) * 0.28);
   } else {
-    chaserState.targetZ = 14.5;
+    chaserState.targetZ = 15.5;
   }
-  chaserState.z +=
-    (chaserState.targetZ - chaserState.z) * (1 - Math.exp(-dt * (chaserState.slowdownTimer > 0 ? 5.2 : 2.2)));
-  chaserState.x += (playerX - chaserState.x) * (1 - Math.exp(-dt * 6.5));
+  const retreatRate = chaserState.slowdownTimer > 0 ? 5.0 : chaserState.alertTimer <= 0 ? 3.8 : 2.6;
+  chaserState.z += (chaserState.targetZ - chaserState.z) * (1 - Math.exp(-dt * retreatRate));
+  const followTargetX = chaserState.alertTimer > 0 ? playerX : playerX - 1.6;
+  chaserState.x += (followTargetX - chaserState.x) * (1 - Math.exp(-dt * 5.8));
   chaserRoot.position.set(chaserState.x, groundY > 0 ? groundY * 0.35 : 0, chaserState.z);
   chaserAnchor.rotation.z = -(playerX - chaserState.x) * 0.08;
   chaserRoot.visible = chaserState.ready && chaserState.z < 12.2;

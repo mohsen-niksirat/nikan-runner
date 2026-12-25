@@ -55,6 +55,7 @@ import {
   updateDynamicResolution,
 } from '../world/scene.js';
 import { animCtx, playAnim, loadCharacter, ensureFamilyRival } from './animations.js';
+import { applyProceduralPose, resetPoseWeights } from './poses.js';
 import {
   chaserState,
   resetChaserForStart,
@@ -132,6 +133,11 @@ export function startRun(mode = rt.runMode) {
   rt.comboTimer = 0;
   rt.multiplier = 1;
   rt.laneIdx = 1;
+  rt.laneHopTimer = 0;
+  rt.laneHopY = 0;
+  rt.laneTurnTimer = 0;
+  rt.laneTurnDir = 0;
+  rt.lastDx = 0;
   rt.playerX = 0;
   rt.playerY = 0;
   rt.playerVelY = 0;
@@ -151,7 +157,10 @@ export function startRun(mode = rt.runMode) {
   rt.boardsOwned = save.boardStock;
   applyEquippedBoardStyle();
   hoverboardGroup.visible = false;
+  hoverboardGroup.rotation.z = 0;
   jetpackGroup.visible = false;
+  jetpackGroup.rotation.x = 0;
+  resetPoseWeights();
   if (getActiveChar().perk === 'start_shield') {
     rt.activeBoardTimer = 4.0;
     hoverboardGroup.visible = true;
@@ -361,13 +370,20 @@ export function returnToMenu() {
   ghostGroup.visible = false;
   sfx.updateAmbience(false, 0, 0);
   rt.laneIdx = 1;
+  rt.laneHopTimer = 0;
+  rt.laneHopY = 0;
+  rt.laneTurnTimer = 0;
+  rt.laneTurnDir = 0;
   rt.playerX = 0;
   rt.playerY = 0;
   rt.groundY = 0;
   rt.isSliding = false;
   hoverboardGroup.visible = false;
+  hoverboardGroup.rotation.z = 0;
   rt.jetpackTimer = 0;
   jetpackGroup.visible = false;
+  jetpackGroup.rotation.x = 0;
+  resetPoseWeights();
   orbit.enabled = false;
   dom.hud.classList.add('hidden');
   dom.pauseOverlay.classList.add('hidden');
@@ -547,9 +563,10 @@ function animate(now) {
     if (rt.jetpackTimer > 0) {
       rt.jetpackTimer -= dt;
       jetpackGroup.visible = true;
+      hoverboardGroup.visible = false; // keep Superman flight clean!
       const flamePulse = 0.85 + Math.sin(now * 0.045) * 0.28 + Math.random() * 0.12;
       for (const fl of jetpackFlames) fl.scale.set(1.0, flamePulse, 1.0);
-      particles.emitJetpackExhaust(rt.playerX, rt.playerY, 0);
+      particles.emitJetpackExhaust(rt.playerX, rt.playerY + 0.34, 0.92);
       rt.jetpackCoinTimer -= dt;
       if (rt.jetpackCoinTimer <= 0) {
         spawnCoin(rt.laneIdx, -42, 4.45);
@@ -557,10 +574,12 @@ function animate(now) {
       }
       if (rt.jetpackTimer <= 0) {
         jetpackGroup.visible = false;
+        hoverboardGroup.visible = rt.activeBoardTimer > 0;
         showToast('جت‌پک تموم شد!');
       }
     } else {
       jetpackGroup.visible = false;
+      hoverboardGroup.visible = rt.activeBoardTimer > 0;
     }
 
     const dx = updatePlayerMotionAndCollisions(dt, { onHit: triggerHit, onToast: showToast });
@@ -572,7 +591,7 @@ function animate(now) {
       rt.spawnCursorZ -= spawnPattern(rt.spawnCursorZ, { spawnCoinLine, spawnPowerup });
     }
 
-    playerRoot.position.set(rt.playerX, rt.playerY, 0);
+    playerRoot.position.set(rt.playerX, rt.playerY + rt.laneHopY, 0);
     const baseRotY = save.flip180 ? 0 : Math.PI;
     const isAirborne = rt.playerY > rt.groundY + 0.14;
     let recoilX = 0;
@@ -582,19 +601,23 @@ function animate(now) {
       recoilX = -Math.sin(rt.stumbleRecoilTimer * 24) * 0.22;
       recoilZ = Math.cos(rt.stumbleRecoilTimer * 30) * 0.18;
     }
-    characterAnchor.rotation.y = isAirborne ? baseRotY : baseRotY - dx * 0.11;
-    characterAnchor.rotation.z = (isAirborne ? 0 : -dx * 0.08) + recoilZ;
-    if (rt.isSliding && !animCtx.animActions.slide) {
-      characterAnchor.rotation.x = 0.58 + recoilX;
-      characterAnchor.scale.set(1.0, 0.82, 1.0);
-    } else if (rt.jetpackTimer > 0) {
-      characterAnchor.rotation.x = 0.38;
-      characterAnchor.scale.set(1, 1, 1);
-    } else if (isAirborne && !animCtx.animActions.jump) {
-      characterAnchor.rotation.x = 0.14 + recoilX;
+    const poseOffsets = applyProceduralPose(
+      dt,
+      animCtx.characterModel,
+      characterAnchor,
+      jetpackGroup,
+      hoverboardGroup,
+      rt,
+      !!animCtx.animActions.slide,
+      save.flip180
+    );
+    characterAnchor.rotation.y = (isAirborne ? baseRotY : baseRotY - dx * 0.14) + poseOffsets.extraRotY;
+    characterAnchor.rotation.z = (isAirborne ? 0 : -dx * 0.1) + recoilZ + poseOffsets.extraRotZ;
+    if (isAirborne && !animCtx.animActions.jump && rt.jetpackTimer <= 0 && rt.activeBoardTimer <= 0) {
+      characterAnchor.rotation.x = 0.14 + recoilX + poseOffsets.extraRotX;
       characterAnchor.scale.set(0.97, 1.04, 0.97);
     } else {
-      characterAnchor.rotation.x = recoilX;
+      characterAnchor.rotation.x = recoilX + poseOffsets.extraRotX;
       characterAnchor.scale.set(1, 1, 1);
     }
     if (animCtx.isRigged && animCtx.animActions.run && animCtx.activeAction === animCtx.animActions.run) {
@@ -996,8 +1019,8 @@ export function bindControlsAndEvents() {
       const a = btn.dataset.act;
       if (a === 'left') moveLane(-1);
       if (a === 'right') moveLane(1);
-      if (a === 'up') doJump();
-      if (a === 'down') doSlide();
+      if (a === 'up') doJump(showToast);
+      if (a === 'down') doSlide(showToast);
     });
   });
 
@@ -1017,14 +1040,15 @@ export function bindControlsAndEvents() {
     if (rt.state !== 'playing') return;
     if (k === 'a' || k === 'arrowleft') moveLane(-1);
     if (k === 'd' || k === 'arrowright') moveLane(1);
-    if (k === 'w' || k === 'arrowup' || k === ' ') doJump();
-    if (k === 's' || k === 'arrowdown') doSlide();
+    if (k === 'w' || k === 'arrowup' || k === ' ') doJump(showToast);
+    if (k === 's' || k === 'arrowdown') doSlide(showToast);
     if (k === 'h') activateBoard({ onToast: showToast, onBoardCount: setBoardCount });
   });
 
   let touchStartX = 0;
   let touchStartY = 0;
   let lastTapTime = 0;
+  let activeSwipeId = null;
   canvas.addEventListener('pointerdown', (e) => {
     if (rt.state === 'menu') {
       rt.menuOrbitDragging = true;
@@ -1035,13 +1059,14 @@ export function bindControlsAndEvents() {
     }
     if (rt.state !== 'playing') return;
     sfx.unlock();
+    activeSwipeId = e.pointerId;
     touchStartX = e.clientX;
     touchStartY = e.clientY;
     const now = performance.now();
     if (now - lastTapTime < 260) activateBoard({ onToast: showToast, onBoardCount: setBoardCount });
     lastTapTime = now;
   });
-  canvas.addEventListener('pointermove', (e) => {
+  window.addEventListener('pointermove', (e) => {
     if (rt.state === 'menu' && rt.menuOrbitDragging) {
       const dx = e.clientX - rt.menuOrbitLastX;
       const dy = e.clientY - rt.menuOrbitLastY;
@@ -1052,21 +1077,25 @@ export function bindControlsAndEvents() {
       rt.menuOrbitIdleTimer = 2.0;
     }
   });
-  canvas.addEventListener('pointerup', (e) => {
+  const endSwipe = (e) => {
     if (rt.state === 'menu') {
       rt.menuOrbitDragging = false;
       rt.menuOrbitIdleTimer = 2.0;
       return;
     }
+    if (activeSwipeId === null || (e.pointerId !== undefined && e.pointerId !== activeSwipeId)) return;
+    activeSwipeId = null;
     if (rt.state !== 'playing') return;
     const dx = e.clientX - touchStartX;
     const dy = e.clientY - touchStartY;
-    if (Math.hypot(dx, dy) < 24) return;
+    if (Math.hypot(dx, dy) < 22) return;
     if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
-    else if (dy < 0) doJump();
-    else doSlide();
-  });
-  canvas.addEventListener('pointercancel', () => {
+    else if (dy < 0) doJump(showToast);
+    else doSlide(showToast);
+  };
+  window.addEventListener('pointerup', endSwipe);
+  window.addEventListener('pointercancel', () => {
+    activeSwipeId = null;
     rt.menuOrbitDragging = false;
     rt.menuOrbitIdleTimer = 2.0;
   });
@@ -1079,9 +1108,12 @@ export function bindControlsAndEvents() {
   });
 }
 
+let guardArmed = false;
 function pushGuardState() {
+  if (guardArmed) return;
   try {
     history.pushState({ nikanGuard: true }, '', window.location.href);
+    guardArmed = true;
   } catch {
     /* ignore */
   }
@@ -1096,10 +1128,16 @@ export function registerBackGuard() {
   document.getElementById('btn-exit-confirm').addEventListener('click', () => {
     rt.allowExit = true;
     dom.exitOverlay.classList.add('hidden');
-    history.back();
+    if (guardArmed) {
+      guardArmed = false;
+      history.go(-2);
+    } else {
+      history.back();
+    }
   });
 
   window.addEventListener('popstate', () => {
+    guardArmed = false;
     if (rt.allowExit) return;
     const overlays = [
       dom.settingsDrawer,
@@ -1130,6 +1168,5 @@ export function registerBackGuard() {
       return pushGuardState();
     }
     dom.exitOverlay.classList.remove('hidden');
-    pushGuardState();
   });
 }

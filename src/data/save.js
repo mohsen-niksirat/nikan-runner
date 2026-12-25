@@ -131,7 +131,13 @@ export function migrateSave(rawParsed) {
     };
   }
 
-  return data;
+  return {
+    ...defaults,
+    ...data,
+    unlockedLevel: Math.max(1, Math.min(LEVELS.length, Math.floor(toFiniteNonNeg(data.unlockedLevel, 1)) || 1)),
+    upgrades: { ...defaults.upgrades, ...toSafeObj(data.upgrades) },
+    stats: { ...defaults.stats, ...toSafeObj(data.stats) },
+  };
 }
 
 export function loadSave(storage = globalThis.localStorage) {
