@@ -68,6 +68,14 @@ window.addEventListener(
   },
   { once: true, passive: true }
 );
+window.__nikanAudioInfo = () => ({
+  state: sfx.getContextState(),
+  unlocked: sfx.unlocked,
+  cachedBuffers: sfx.sfxCache.size,
+  layer: sfx.music.layerParams.layer,
+  theme: sfx.music.activeTheme.id,
+  quality: sfx.quality,
+});
 syncMusicUI();
 
 /* ---------- Offline-First PWA Service Worker Registration ---------- */

@@ -73,7 +73,9 @@ export async function buildProceduralSfxCache(sampleRate = 44100) {
         bp.frequency.setValueAtTime(420, 0);
         bp.frequency.exponentialRampToValueAtTime(1450, 0.12);
         bp.Q.value = 2.4;
-        ns.connect(bp).connect(envGain(ctx, 0.24, 0.015, 0.14)).connect(ctx.destination);
+        ns.connect(bp)
+          .connect(envGain(ctx, 0.24, 0.015, 0.14))
+          .connect(ctx.destination);
         ns.start(0);
 
         const o = ctx.createOscillator();
@@ -96,7 +98,9 @@ export async function buildProceduralSfxCache(sampleRate = 44100) {
         const lp = ctx.createBiquadFilter();
         lp.type = 'lowpass';
         lp.frequency.value = 220;
-        o.connect(lp).connect(envGain(ctx, 0.45, 0.005, d)).connect(ctx.destination);
+        o.connect(lp)
+          .connect(envGain(ctx, 0.45, 0.005, d))
+          .connect(ctx.destination);
         o.start(0);
         o.stop(d);
       },
@@ -113,7 +117,9 @@ export async function buildProceduralSfxCache(sampleRate = 44100) {
         bp.frequency.setValueAtTime(1450, 0);
         bp.frequency.exponentialRampToValueAtTime(420, d);
         bp.Q.value = 2.8;
-        ns.connect(bp).connect(envGain(ctx, 0.28, 0.02, d)).connect(ctx.destination);
+        ns.connect(bp)
+          .connect(envGain(ctx, 0.28, 0.02, d))
+          .connect(ctx.destination);
         ns.start(0);
 
         const o = ctx.createOscillator();
@@ -177,7 +183,9 @@ export async function buildProceduralSfxCache(sampleRate = 44100) {
         bp.type = 'bandpass';
         bp.frequency.value = 1800;
         bp.Q.value = 1.6;
-        ns.connect(bp).connect(envGain(ctx, 0.25, 0.004, 0.15)).connect(ctx.destination);
+        ns.connect(bp)
+          .connect(envGain(ctx, 0.25, 0.004, 0.15))
+          .connect(ctx.destination);
         ns.start(0);
       },
     ],
@@ -263,7 +271,9 @@ export async function buildProceduralSfxCache(sampleRate = 44100) {
         const lp = ctx.createBiquadFilter();
         lp.type = 'lowpass';
         lp.frequency.value = 260;
-        o.connect(lp).connect(envGain(ctx, 0.48, 0.005, d)).connect(ctx.destination);
+        o.connect(lp)
+          .connect(envGain(ctx, 0.48, 0.005, d))
+          .connect(ctx.destination);
         o.start(0);
         o.stop(d);
       },

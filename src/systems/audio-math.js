@@ -174,7 +174,14 @@ export function resolveAudioLayer({
  * Pure lookahead scheduler helper: collects all step timestamps within
  * [currentTime, currentTime + lookaheadSec] without drift or skips.
  */
-export function computeLookaheadSteps(nextStepTime, currentTime, lookaheadSec, stepDur, stepIndex = 0, totalSteps = 16) {
+export function computeLookaheadSteps(
+  nextStepTime,
+  currentTime,
+  lookaheadSec,
+  stepDur,
+  stepIndex = 0,
+  totalSteps = 16
+) {
   const safeDur = Math.max(0.05, stepDur);
   const horizon = currentTime + Math.max(0, lookaheadSec);
   let t = nextStepTime < currentTime - safeDur * 2 ? currentTime : nextStepTime;
@@ -205,8 +212,8 @@ export function computeWheelTickSchedule(durationSec = 3.1, count = 18) {
   const times = [];
   for (let i = 0; i < count; i++) {
     const u = i / Math.max(1, count - 1);
-    // Ease-out cubic -> rapid ticks at start, slowing dramatically to stop
-    const t = durationSec * (1 - Math.pow(1 - u, 2.2));
+    // Ease-in power curve -> rapid ticks at start, slowing dramatically to stop
+    const t = durationSec * Math.pow(u, 2.2);
     times.push(Number(t.toFixed(3)));
   }
   return times;

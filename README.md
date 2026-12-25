@@ -249,7 +249,39 @@ npm run sw:check     # بررسی به‌روز بودن sw.js
 
 ---
 
+## Audio Design — 100% Synthesized Web Audio (0 KB Audio Files)
+
+تمام صداها و موسیقی بازی **در لحظه با Web Audio API سنتز می‌شوند** — هیچ فایل `.mp3`، `.ogg` یا `.wav` در ریپو وجود ندارد (**حجم اضافه‌شده: `0 KB` دارایی صوتی**).
+
+### معماری میکس و موسیقی Reactive
+- **سیک‌وِنسر Lookahead (`src/systems/music.js`):** کلاک دقیق مبتنی بر `audioCtx.currentTime` (`lookahead = 120ms`, `interval = 25ms`) با تمپوی تطبیق‌پذیر با سرعت بازی (`+0%` تا `+18%` بدون restart) و تغییر آکورد بی‌وقفه بین فصل‌های نوری.
+- **لایه‌های حالت با Crossfade نرم:** `menu` (پد گرم و ملودی خلوت)، `playing` (بیس + درام + آرپژ + delay)، `chase` (فیلتر تنگ‌تر، بیس مینور ناآرام و درام فشرده)، `board` (فیلتر باز + لایه‌ی glitch shimmer)، `celebrate` (رزولوشن ماژور + جینگل پیروزی) و `paused` (فیلتر lowpass `520Hz` — بدون mute خشن).
+- **بوس‌های میکس:** `musicBus` + `sfxBus` → `masterGain` → `DynamicsCompressorNode` (جلوگیری از clipping هنگام هم‌زمانی سکه، پاورآپ و درام).
+- **مدیریت Autoplay و پس‌زمینه:** `AudioContext` فقط پس از اولین لمس/کلیک کاربر فعال می‌شود (پیام کوچک راهنما در منو) و با `visibilitychange` خودکار fade و suspend/resume می‌شود.
+
+### جدول افکت‌های صوتی (Pre-Rendered `OfflineAudioContext` Cache)
+
+| افکت / لایه | روش سنتز (شکل‌موج / فیلتر / envelope) | هزینه CPU |
+|---|---|---:|
+| موسیقی «غروب شوتو» | بیس (`triangle`/`saw` + LP)، پد دو-اسیلاتور با detune/LFO، آرپژ (`square` + Delay)، کیت درام بدون فش‌فش | بسیار پایین (`~0.3ms`) |
+| سکه (`coin`) | `sine` + `triangle` هارمونیک پنجم، تغییر `playbackRate` با `combo` (کش‌شده) | نزدیک به صفر |
+| پرش (`jump`) / اسلاید (`slide`) | نویز کوتاه `bandpass` با sweep سریع + لحن کمکی، بدون فش‌فش پس‌زمینه (کش‌شده) | نزدیک به صفر |
+| فرود (`land`) / لاین (`lane`) | `sine` با `lowpass` `220Hz` / پالس کوتاه `sine` (کش‌شده) | نزدیک به صفر |
+| هاوربورد (`hum`) | `triangle` `92Hz` + `lowpass` `340Hz` + LFO `4.6Hz` (فقط حین سواری) | نزدیک به صفر |
+| جت‌پک (`flame`) | بافر لوپ گرم `<320Hz` + هارمونیک توربین وابسته به سرعت (بدون نویز فرکانس بالا) | نزدیک به صفر |
+| تعقیب (`chaseAlert` + `chaserStep`) | موتیف دو‌نت هشدار + گام‌های کم‌فرکانس با **`StereoPannerNode`** همگام با جایگاه شکارچی | نزدیک به صفر |
+| چرخ شانس (`wheelTick`) | زمان‌بندی کاهش‌شتاب‌دار (`ease-out`) + جینگل پیروزی ماژور | نزدیک به صفر |
+
+*(در حالت کیفیت `low`، افکت Delay/Echo خاموش، لایه‌ی glitch و دومین اسیلاتور پد غیرفعال و چگالی hi-hat نصف می‌شود.)*
+
+---
+
 ## تاریخچه تغییرات (Changelog)
+
+### `v0.4.0` — موتور صوتی Reactive و SFXهای Buffer-Cached (Web Audio)
+- افزودن `src/systems/audio-math.js` (منطق خالص testable)، `src/systems/music.js` (سیک‌وِنسر lookahead با تم‌های فصل‌ها و لایه‌های crossfade) و `src/systems/sfx-buffers.js` (`OfflineAudioContext` cache یک‌باره)
+- همهمه‌ی LFO هاوربورد، شعله‌ی گرم بدون فش‌فش جت‌پک، هشدار تعقیب و گام‌های استریو‌-پن شکارچی + تیک‌های شتاب‌کاهنده‌ی چرخ شانس
+- افزودن اسلایدرهای `کل صدا / موسیقی / افکت‌ها` و سوییچ `صدا فقط حین بازی` در Settings، مدیریت `visibilitychange`، پیام فعال‌سازی Autoplay در منو و تست‌های خالص Vitest (`tests/audio-logic.test.js`)
 
 ### `v0.3.0` — ارتقای گرافیکی SHUTO Sunset (Phases 1–5)
 - نورپردازی غروب کم‌ارتفاع با سایه‌ی محدود به بازیکن/شکارچی، Sky Dome شیدری GLSL با خورشید و ابرهای سبک، و پنجره‌های نئونی چندرنگ + `InstancedMesh` چراغ‌های افق
