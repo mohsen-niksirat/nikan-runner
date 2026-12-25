@@ -361,6 +361,21 @@ function makeReflectionStripTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+function makeSoftShadowTexture() {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  g.addColorStop(0, 'rgba(0,0,0,0.88)');
+  g.addColorStop(0.45, 'rgba(0,0,0,0.46)');
+  g.addColorStop(0.78, 'rgba(0,0,0,0.12)');
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
 const asphaltMaps = makeWetAsphaltMaps();
 const facadeSets = [makeFacadeTextures(0), makeFacadeTextures(1), makeFacadeTextures(2)];
 const signTexA = makeHighwaySignTexture('SHUTO EXPRESSWAY  ↑', 'NIKAN DISTRICT · C1');
@@ -368,6 +383,7 @@ const signTexB = makeHighwaySignTexture('EDENFALL BAY  ↗', 'OUTER LOOP · 24H'
 const glowTex = makeGlowSpriteTexture();
 const hazardTex = makeHazardStripeTexture();
 const reflTex = makeReflectionStripTexture();
+const softShadowTex = makeSoftShadowTexture();
 
 export const sharedTime = { value: 0 };
 const roadShaderUniforms = {
@@ -403,7 +419,8 @@ export const mats = {
         metalness: 0.42,
       })
   ),
-  roof: new THREE.MeshStandardMaterial({ color: 0x1d2230, roughness: 0.72, metalness: 0.25 }),
+  roof: new THREE.MeshStandardMaterial({ color: 0x1d2230, roughness: 0.78, metalness: 0.14 }),
+  sidewalk: new THREE.MeshStandardMaterial({ color: 0x181c28, roughness: 0.94, metalness: 0.03 }),
   treeTrunk: new THREE.MeshStandardMaterial({ color: 0x3a2c2b, roughness: 0.92 }),
   treeBloom: new THREE.MeshStandardMaterial({
     color: MOODS.dusk.treeColor,
@@ -447,7 +464,7 @@ export const mats = {
     map: reflTex,
     color: MOODS.dusk.neonA,
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.065,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }),
@@ -455,7 +472,7 @@ export const mats = {
     map: reflTex,
     color: MOODS.dusk.neonB,
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.065,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }),
@@ -463,7 +480,7 @@ export const mats = {
     map: reflTex,
     color: 0xffd6b0,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.24,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }),
@@ -471,7 +488,7 @@ export const mats = {
     map: glowTex,
     color: 0xffd15c,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.26,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   }),
@@ -663,7 +680,7 @@ function buildChunk(idx) {
     strip.position.set(side * (ROAD_WIDTH * 0.5 + 0.02), 0.44, 0);
     g.add(strip);
 
-    const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(44, CHUNK_LEN), mats.roof);
+    const sidewalk = new THREE.Mesh(new THREE.PlaneGeometry(44, CHUNK_LEN), mats.sidewalk);
     sidewalk.rotation.x = -Math.PI / 2;
     sidewalk.position.set(side * (ROAD_WIDTH * 0.5 + 22.9), 0.04, 0);
     g.add(sidewalk);
@@ -730,6 +747,7 @@ function buildChunk(idx) {
     strip.position.set(0, 7.56, 0.3);
     gantry.add(strip);
     g.add(gantry);
+    g.userData.gantry = gantry;
   }
 
   worldGroup.add(g);
@@ -812,11 +830,16 @@ characterAnchor.rotation.order = 'YXZ'; // Clean yaw (facing) -> pitch (Superman
 playerRoot.add(characterAnchor);
 
 export const shadowMesh = new THREE.Mesh(
-  new THREE.CircleGeometry(0.66, 24),
-  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false })
+  new THREE.PlaneGeometry(1.75, 1.75),
+  new THREE.MeshBasicMaterial({
+    map: softShadowTex,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  })
 );
 shadowMesh.rotation.x = -Math.PI / 2;
-shadowMesh.position.y = 0.03;
+shadowMesh.position.y = 0.025;
 scene.add(shadowMesh);
 
 export const hoverboardGroup = new THREE.Group();
@@ -877,6 +900,7 @@ export const buddyHalo = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.025, 6, 
 buddyHalo.rotation.x = Math.PI / 2;
 buddyGroup.add(buddyHalo);
 buddyGroup.position.set(0.88, 2.05, 0.15);
+buddyGroup.scale.setScalar(0.68);
 playerRoot.add(buddyGroup);
 
 export const chaserRoot = new THREE.Group();
@@ -888,11 +912,16 @@ export const chaserAnchor = new THREE.Group();
 chaserRoot.add(chaserAnchor);
 
 const chaserShadow = new THREE.Mesh(
-  new THREE.CircleGeometry(0.82, 24),
-  new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.45, depthWrite: false })
+  new THREE.PlaneGeometry(2.1, 2.1),
+  new THREE.MeshBasicMaterial({
+    map: softShadowTex,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  })
 );
 chaserShadow.rotation.x = -Math.PI / 2;
-chaserShadow.position.y = 0.03;
+chaserShadow.position.y = 0.025;
 chaserRoot.add(chaserShadow);
 
 const chaserGlowLight = new THREE.PointLight(0xff3355, 2.6, 10, 1.5);
@@ -933,7 +962,8 @@ export function resolveTargetMood() {
 
 export function updateMood(dt, onZoneChange) {
   const target = resolveTargetMood();
-  const a = 1 - Math.exp(-dt * 1.4);
+  const safeDt = Math.max(0, Math.min(dt, 0.05));
+  const a = Math.max(0, Math.min(1, 1 - Math.exp(-safeDt * 1.4)));
   lerpColor(skyMat.uniforms.uTop.value, target.skyTop, a);
   lerpColor(skyMat.uniforms.uMid.value, target.skyMid, a);
   lerpColor(skyMat.uniforms.uHorizon.value, target.skyHorizon, a);

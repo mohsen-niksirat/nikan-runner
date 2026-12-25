@@ -333,8 +333,11 @@ html, body {
 .menu-hero {
   align-self: center;
   text-align: center;
-  margin-top: 10px;
+  margin-top: 8px;
   margin-bottom: auto;
+  padding: 6px 24px 12px;
+  border-radius: 28px;
+  background: radial-gradient(ellipse at 50% 42%, rgba(8, 12, 24, 0.52) 0%, rgba(8, 12, 24, 0) 74%);
   pointer-events: none;
 }
 .hero-title {
@@ -371,7 +374,9 @@ html, body {
   flex-wrap: wrap;
   gap: 6px;
   width: 100%;
+  max-width: 520px;
   justify-content: center;
+  overflow: visible;
   padding: 2px 0;
   scrollbar-width: none;
 }
@@ -757,10 +762,8 @@ kbd {
 }
 
 .audio-hint-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 6px;
+  display: table;
+  margin: 5px auto 0;
   padding: 4px 12px;
   border-radius: 999px;
   background: rgba(15, 20, 38, 0.56);
@@ -890,10 +893,8 @@ kbd {
 
 /* Live Menu Carousel Arrows & Perk Pill */
 .char-perk-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
+  display: table;
+  margin: 8px auto 0;
   padding: 5px 12px;
   border-radius: 999px;
   background: rgba(12, 16, 28, 0.58);

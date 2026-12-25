@@ -142,18 +142,17 @@ export function patchWetRoadMaterial(roadMat, sharedUniforms) {
       .replace(
         '#include <dithering_fragment>',
         `
-        // Cheap wet-puddle sunset reflection streak down the horizon corridor
+    // Clean subtle wet-puddle sunset reflection & gentle neon rim shimmer (zero blown-out glare!)
         float wetness = clamp(1.0 - roughnessFactor, 0.0, 1.0);
         vec3 viewDirR = normalize(cameraPosition - vRoadWorldPos);
         vec3 sunRefl = normalize(vec3(-0.08, 0.14, 1.0));
-        float sunSpec = pow(max(dot(viewDirR, sunRefl), 0.0), 18.0);
-        float laneGlow = exp(-pow(vRoadWorldPos.x * 0.24, 2.0));
-        // Subtle moving shimmer across wet tire tracks
-        float shimmer = 0.85 + 0.15 * sin(vRoadWorldPos.z * 0.9 - uRoadTime * 2.5 + vRoadWorldPos.x * 1.7);
+        float sunSpec = pow(max(dot(viewDirR, sunRefl), 0.0), 26.0);
+        float laneGlow = exp(-pow(vRoadWorldPos.x * 0.28, 2.0));
+        float shimmer = 0.88 + 0.12 * sin(vRoadWorldPos.z * 0.9 - uRoadTime * 2.5 + vRoadWorldPos.x * 1.7);
         vec3 edgeNeon = mix(uRoadNeonA, uRoadNeonB, smoothstep(-5.2, 5.2, vRoadWorldPos.x));
-        float edgeMask = smoothstep(2.6, 5.2, abs(vRoadWorldPos.x));
-        gl_FragColor.rgb += uRoadSunColor * sunSpec * laneGlow * (0.28 + wetness * 0.55) * shimmer;
-        gl_FragColor.rgb += edgeNeon * edgeMask * wetness * 0.20;
+        float edgeMask = smoothstep(3.2, 5.2, abs(vRoadWorldPos.x));
+        gl_FragColor.rgb += uRoadSunColor * sunSpec * laneGlow * (0.10 + wetness * 0.22) * shimmer;
+        gl_FragColor.rgb += edgeNeon * edgeMask * wetness * 0.06;
         #include <dithering_fragment>
         `
       );

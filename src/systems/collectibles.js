@@ -164,7 +164,7 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
       coins.splice(i, 1);
       continue;
     }
-    if (c.position.z > 10) {
+    if (c.position.z > 2.2) {
       releaseCoin(c);
       coins.splice(i, 1);
     }
@@ -215,7 +215,7 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
       powerups.splice(i, 1);
       continue;
     }
-    if (p.position.z > 10) {
+    if (p.position.z > 2.2) {
       releasePowerup(p);
       powerups.splice(i, 1);
     }

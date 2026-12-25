@@ -410,10 +410,11 @@ export function cycleMusicTrack() {
   setMusicTrack(next);
 }
 
-let lastTime = performance.now();
+let lastTime = null;
 function animate(now) {
   requestAnimationFrame(animate);
-  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  const rawDt = lastTime === null ? 0 : (now - lastTime) / 1000;
+  const dt = Math.max(0, Math.min(rawDt, 0.05));
   lastTime = now;
 
   updateMood(dt, setZoneBadge);
@@ -428,6 +429,10 @@ function animate(now) {
     ch.position.z += envMove;
     while (ch.position.z > maxChunkZ) ch.position.z -= CHUNK_LEN * CHUNK_COUNT;
     while (ch.position.z < minChunkZ) ch.position.z += CHUNK_LEN * CHUNK_COUNT;
+    if (ch.userData.gantry) {
+      const gz = ch.position.z + ch.userData.gantry.position.z;
+      ch.userData.gantry.visible = rt.state === 'menu' ? gz < -46 || gz > 12 : gz < -8.5;
+    }
   }
 
   for (const tr of skyTrails) {
@@ -643,8 +648,10 @@ function animate(now) {
       animCtx.animActions.run.timeScale = Math.max(1.12, Math.min(1.62, 0.85 + rt.speed * 0.02));
     }
 
-    shadowMesh.position.set(rt.playerX, rt.groundY + 0.03, 0);
-    shadowMesh.scale.setScalar(Math.max(0.45, 1 - (rt.playerY - rt.groundY) * 0.14));
+    shadowMesh.position.set(rt.playerX, rt.groundY + 0.025, 0);
+    const jumpH = Math.max(0, rt.playerY - rt.groundY);
+    shadowMesh.scale.setScalar(Math.max(0.42, 1.0 - jumpH * 0.14));
+    shadowMesh.material.opacity = Math.max(0.14, 0.52 - jumpH * 0.1);
     playerRoot.visible = rt.invulnTimer > 0 ? Math.floor(now / 70) % 2 === 0 : true;
     updateHUD(chaserState.alertTimer);
   } else if (rt.state === 'celebrate') {
@@ -654,8 +661,9 @@ function animate(now) {
     hoverboardGroup.visible = false;
     playerRoot.visible = true;
     playerRoot.position.set(rt.playerX, 0, 0);
-    shadowMesh.position.set(rt.playerX, 0.03, 0);
+    shadowMesh.position.set(rt.playerX, 0.025, 0);
     shadowMesh.scale.setScalar(1);
+    shadowMesh.material.opacity = 0.52;
     characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0);
     characterAnchor.scale.set(1, 1, 1);
 
@@ -683,8 +691,9 @@ function animate(now) {
     hideChaser();
     playerRoot.visible = true;
     playerRoot.position.set(0, 0, 0);
-    shadowMesh.position.set(0, 0.03, 0);
+    shadowMesh.position.set(0, 0.025, 0);
     shadowMesh.scale.setScalar(1);
+    shadowMesh.material.opacity = 0.52;
     characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0);
     characterAnchor.scale.set(1, 1, 1);
     rt.menuPullTime += dt;
@@ -692,7 +701,8 @@ function animate(now) {
     orbit.update();
   }
 
-  playerSpot.position.set(rt.playerX, rt.playerY + (rt.state === 'menu' ? 2.4 : 3.0), rt.state === 'menu' ? 4.0 : 2.2);
+  playerSpot.intensity = rt.state === 'menu' ? 1.15 : 1.55;
+  playerSpot.position.set(rt.playerX, rt.playerY + (rt.state === 'menu' ? 2.6 : 3.0), rt.state === 'menu' ? 4.2 : 2.2);
   // Keep tight shadow camera strictly centered on player + nearby chaser!
   sunLight.position.set(rt.playerX + 12, 11, -24);
   sunLight.target.position.set(rt.playerX, 0, 1.5);
@@ -773,7 +783,7 @@ function animate(now) {
       camera.position.x += (targetCamX - camera.position.x) * ca;
       camera.position.y += (targetCamY - camera.position.y) * ca;
       camera.position.z += (targetCamZ - camera.position.z) * ca;
-      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
+      camera.fov = Math.max(36, Math.min(72, camera.fov + (targetFov - camera.fov) * (1 - Math.exp(-dt * 5))));
       camera.updateProjectionMatrix();
       camera.lookAt(targetLookX, targetLookY, targetLookZ);
     }
@@ -801,7 +811,7 @@ function animate(now) {
 }
 
 export function startLoop() {
-  lastTime = performance.now();
+  lastTime = null;
   requestAnimationFrame(animate);
 }
 
@@ -1122,7 +1132,7 @@ export function bindControlsAndEvents() {
       const dy = e.clientY - rt.menuOrbitLastY;
       rt.menuOrbitLastX = e.clientX;
       rt.menuOrbitLastY = e.clientY;
-      rt.menuOrbitYaw -= dx * 0.0085;
+      rt.menuOrbitYaw = Math.max(-0.85, Math.min(0.85, rt.menuOrbitYaw - dx * 0.0085));
       rt.menuOrbitPitch = Math.max(-0.18, Math.min(0.62, rt.menuOrbitPitch + dy * 0.006));
       rt.menuOrbitIdleTimer = 2.0;
     }

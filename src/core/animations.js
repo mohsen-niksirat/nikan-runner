@@ -269,9 +269,19 @@ export function loadCharacter(isSwap = false) {
     uiHooks.onLoadingStatus(`در حال بارگذاری ${activeChar.name}...`);
   }
 
+  const loadSafetyTimer = !isSwap
+    ? setTimeout(() => {
+        if (token === animCtx.charLoadToken) {
+          uiHooks.onLoadingStatus('زمان بارگذاری طولانی شد — ورود به صحنه...');
+          uiHooks.onLoadingDone();
+        }
+      }, 12000)
+    : null;
+
   sharedLoader.load(
     activeChar.modelRun,
     (gltf) => {
+      if (loadSafetyTimer) clearTimeout(loadSafetyTimer);
       if (token !== animCtx.charLoadToken) return;
       uiHooks.onLoadingBar('68%');
 
@@ -294,6 +304,7 @@ export function loadCharacter(isSwap = false) {
       }
     },
     () => {
+      if (loadSafetyTimer) clearTimeout(loadSafetyTimer);
       if (token !== animCtx.charLoadToken) return;
       uiHooks.onLoadingStatus('خطا در بارگذاری مدل');
       setTimeout(() => uiHooks.onLoadingDone(), 400);

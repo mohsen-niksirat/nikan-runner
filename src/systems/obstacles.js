@@ -317,8 +317,8 @@ function buildRampTramMesh() {
     sRail.rotation.x = slopeAng;
     g.add(sRail);
   }
-  const chev = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, slopeLen - 0.3), mats.hazard);
-  chev.position.set(0, h * 0.5 + 0.03, (rampStartZ + rampEndZ) * 0.5);
+  const chev = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.035, slopeLen - 0.35), mats.hazard);
+  chev.position.set(0, h * 0.5 + 0.025, (rampStartZ + rampEndZ) * 0.5);
   chev.rotation.x = slopeAng;
   g.add(chev);
 
