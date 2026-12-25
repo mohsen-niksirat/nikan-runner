@@ -313,6 +313,36 @@ class SoundFX {
     if (step % 2 === 0) this.tone(freq, freq * 0.92, 0.18, 'triangle', 0.032);
     else this.tone(freq * 4, freq * 2, 0.06, 'sine', 0.014);
   }
+  initAmbience() {
+    if (!this.ctx || this.ambGain) return;
+    const len = this.ctx.sampleRate * 2;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1100;
+    filter.Q.value = 0.7;
+    const gain = this.ctx.createGain();
+    gain.gain.value = 0;
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start();
+    this.ambGain = gain;
+    this.ambFilter = filter;
+  }
+  updateAmbience(active, rainAmt, speedRatio) {
+    if (!this.ctx) return;
+    if (!this.ambGain) this.initAmbience();
+    if (!this.ambGain) return;
+    const targetVol = this.enabled && active ? Math.min(0.038, rainAmt * 0.025 + speedRatio * 0.018) : 0;
+    this.ambGain.gain.setTargetAtTime(targetVol, this.ctx.currentTime, 0.18);
+    this.ambFilter.frequency.setTargetAtTime(800 + speedRatio * 950, this.ctx.currentTime, 0.2);
+  }
 }
 const sfx = new SoundFX();
 
@@ -1085,6 +1115,25 @@ chaserRoot.add(chaserShadow);
 const chaserGlowLight = new THREE.PointLight(0xff3355, 2.6, 10, 1.5);
 chaserGlowLight.position.set(0, 1.6, 0.6);
 chaserRoot.add(chaserGlowLight);
+
+/* ---------- Holographic Ghost Runner (Best-Score Pacer!) ---------- */
+const ghostGroup = new THREE.Group();
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x48e5ff, transparent: true, opacity: 0.34, depthWrite: false });
+const ghostBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.85, 6, 10), ghostMat);
+ghostBody.position.y = 0.78;
+ghostGroup.add(ghostBody);
+const ghostHead = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 12), ghostMat);
+ghostHead.position.y = 1.48;
+ghostGroup.add(ghostHead);
+const ghostRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.5, 0.04, 6, 20),
+  new THREE.MeshBasicMaterial({ color: 0x48e5ff, transparent: true, opacity: 0.55 })
+);
+ghostRing.rotation.x = Math.PI / 2;
+ghostRing.position.y = 0.06;
+ghostGroup.add(ghostRing);
+ghostGroup.visible = false;
+scene.add(ghostGroup);
 
 let chaserMixer = null;
 let chaserAction = null;
@@ -2504,6 +2553,24 @@ function animate(now) {
     const charScoreMult = getActiveChar().perk === 'score_boost' ? 1.5 : 1;
     score += speed * dt * 1.6 * multiplier * boardScoreMult * charScoreMult;
 
+    // Update procedural rain/wind ambience audio
+    const speedRatio = Math.max(0, Math.min(1, (speed - 17) / 24));
+    sfx.updateAmbience(true, rainLayer.mat.opacity, speedRatio);
+
+    // Ghost Runner paces in adjacent lane near player's best-score milestone!
+    if (runMode === 'endless' && save.bestScore > 200) {
+      const targetDist = save.bestScore / 34;
+      const relZ = distance - targetDist; // < 0 means ghost is ahead
+      if (relZ > -65 && relZ < 12) {
+        ghostGroup.visible = true;
+        ghostGroup.position.set(laneIdx === 2 ? LANES[0] : LANES[2], Math.abs(Math.sin(now * 0.012)) * 0.14, relZ);
+      } else {
+        ghostGroup.visible = false;
+      }
+    } else {
+      ghostGroup.visible = false;
+    }
+
     // Gentle rhythmic synthwave pulse synced loosely to speed
     beatTimer -= dt;
     if (beatTimer <= 0) {
@@ -2822,6 +2889,8 @@ function animate(now) {
       gameoverOverlay.classList.remove('hidden');
     }
   } else if (state === 'menu') {
+    sfx.updateAmbience(false, 0, 0);
+    ghostGroup.visible = false;
     chaserRoot.visible = false;
     playerRoot.visible = true;
     playerRoot.position.set(0, 0, 0);
