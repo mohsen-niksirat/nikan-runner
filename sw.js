@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-v40';
+const CACHE_VERSION = 'nikan-run-v41';
 
 const CORE_ASSETS = [
   './',
@@ -7,6 +7,18 @@ const CORE_ASSETS = [
   './src/styles.css',
   './src/config.js',
   './src/game.js',
+  './src/core/constants.js',
+  './src/core/state.js',
+  './src/core/animations.js',
+  './src/core/physics.js',
+  './src/core/loop.js',
+  './src/data/save.js',
+  './src/systems/audio.js',
+  './src/systems/chaser.js',
+  './src/systems/obstacles.js',
+  './src/systems/collectibles.js',
+  './src/world/scene.js',
+  './src/ui/overlays.js',
   './assets/nikan_run.glb',
   './assets/nikan_walk.glb',
   './assets/nikan_jump.glb',

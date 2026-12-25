@@ -1,0 +1,1024 @@
+/* =========================================================================
+   NIKAN RUN — Game Loop, State Machine, Input Wiring & Back-Button Guard
+   ========================================================================= */
+
+import * as THREE from 'three';
+import { LEVELS, CHARACTER_ROSTER } from '../config.js';
+import { CHUNK_LEN, CHUNK_COUNT, POOL_SIZE, WHEEL_PRIZES } from './constants.js';
+import {
+  save,
+  persistSave,
+  getTodayKey,
+  getDailyChallengeLevel,
+  getActiveChar,
+  getActiveBoard,
+  recordCharRun,
+  haptic,
+} from '../data/save.js';
+import { rt } from './state.js';
+import { sfx, MUSIC_ORDER, MUSIC_TRACKS } from '../systems/audio.js';
+import {
+  canvas,
+  renderer,
+  scene,
+  camera,
+  orbit,
+  chunks,
+  skyTrails,
+  finishArch,
+  rainLayer,
+  petalLayer,
+  burstPool,
+  spawnBurst,
+  playerRoot,
+  characterAnchor,
+  shadowMesh,
+  hoverboardGroup,
+  applyEquippedBoardStyle,
+  jetpackGroup,
+  buddyGroup,
+  buddyHalo,
+  ghostGroup,
+  playerSpot,
+  updateMood,
+} from '../world/scene.js';
+import { animCtx, playAnim, loadCharacter, ensureFamilyRival } from './animations.js';
+import {
+  chaserState,
+  resetChaserForStart,
+  pushBackChaser,
+  engageChaserStumble,
+  snapChaserCatch,
+  updateChaser,
+  updateChaserMixer,
+  hideChaser,
+} from '../systems/chaser.js';
+import { obstacles, spawnPattern, clearObstacles } from '../systems/obstacles.js';
+import { spawnCoin, spawnCoinLine, spawnPowerup, updateCollectibles, clearCollectibles } from '../systems/collectibles.js';
+import {
+  getProgressionSpeed,
+  moveLane,
+  doJump,
+  doSlide,
+  activateBoard,
+  updateRivalAvoidance,
+  updatePlayerMotionAndCollisions,
+} from './physics.js';
+import {
+  dom,
+  showToast,
+  syncMenuStats,
+  syncMusicUI,
+  bindSwitch,
+  renderLeaderboard,
+  renderLevelsGrid,
+  renderShop,
+  renderMissions,
+  renderCharsGrid,
+  updateHUD,
+  setZoneBadge,
+  setBoardCount,
+  anyModalOpen,
+} from '../ui/overlays.js';
+
+function clearEntities() {
+  clearObstacles();
+  clearCollectibles();
+}
+
+export function cycleCharacter(dir) {
+  const unlocked = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault);
+  if (unlocked.length <= 1) return;
+  const idx = unlocked.findIndex((c) => c.id === save.selectedChar);
+  const next = unlocked[(idx + dir + unlocked.length) % unlocked.length];
+  save.selectedChar = next.id;
+  persistSave();
+  syncMenuStats();
+  loadCharacter(true);
+  haptic(14);
+}
+
+export function startRun(mode = rt.runMode) {
+  sfx.unlock();
+  rt.runMode = mode;
+  clearEntities();
+  rt.state = 'playing';
+  rt.distance = 0;
+  rt.score = 0;
+  rt.runCoins = 0;
+  rt.speed = rt.runMode === 'stage' ? rt.currentLevel.baseSpeed : 16.5;
+  rt.comboTimer = 0;
+  rt.multiplier = 1;
+  rt.laneIdx = 1;
+  rt.playerX = 0;
+  rt.playerY = 0;
+  rt.playerVelY = 0;
+  rt.groundY = 0;
+  rt.isSliding = false;
+  rt.slideTimer = 0;
+  rt.invulnTimer = 0;
+  rt.activeBoardTimer = 0;
+  rt.magnetTimer = 0;
+  rt.sneakerTimer = 0;
+  rt.jetpackTimer = 0;
+  rt.reviveUsed = false;
+  rt.buddyGiftTimer = 12;
+  rt.headstartTimer = 4.5;
+  const hsBtn = document.getElementById('btn-headstart');
+  if (hsBtn) hsBtn.classList.toggle('hidden', save.totalCoins < 100);
+  rt.boardsOwned = save.boardStock;
+  applyEquippedBoardStyle();
+  hoverboardGroup.visible = false;
+  jetpackGroup.visible = false;
+  if (getActiveChar().perk === 'start_shield') {
+    rt.activeBoardTimer = 4.0;
+    hoverboardGroup.visible = true;
+    showToast('سپر شروعی فرشته فعال شد! 🛡️');
+  }
+  setBoardCount(rt.boardsOwned);
+  finishArch.visible = false;
+  rt.camSweepTimer = 0.72;
+
+  resetChaserForStart();
+
+  rt.spawnCursorZ = -26;
+  for (let i = 0; i < 6; i++) {
+    rt.spawnCursorZ -= spawnPattern(rt.spawnCursorZ, { spawnCoinLine, spawnPowerup });
+  }
+
+  dom.menuOverlay.classList.add('hidden');
+  dom.levelsOverlay.classList.add('hidden');
+  dom.shopOverlay.classList.add('hidden');
+  dom.missionsOverlay.classList.add('hidden');
+  dom.wheelOverlay.classList.add('hidden');
+  dom.leaderboardOverlay.classList.add('hidden');
+  dom.charsOverlay.classList.add('hidden');
+  dom.gameoverOverlay.classList.add('hidden');
+  dom.pauseOverlay.classList.add('hidden');
+  dom.photoBar.classList.add('hidden');
+  ghostGroup.visible = false;
+  rt.rivalDist = 20;
+  ensureFamilyRival();
+  dom.hud.classList.remove('hidden');
+  dom.stageProgressWrap.classList.toggle('hidden', rt.runMode !== 'stage');
+  dom.zoneBadge.classList.toggle('hidden', rt.runMode === 'stage');
+  dom.hudStageLabel.textContent = `مرحله ${rt.currentLevel.id}`;
+  dom.touchControls.classList.toggle('hidden', !save.showTouchPad);
+  orbit.enabled = false;
+  if (animCtx.isRigged) playAnim('run', 1.0, 0.16);
+}
+
+export function finishStage() {
+  rt.state = 'celebrate';
+  rt.celebrateTimer = 3.2;
+  rt.celebrateConfettiTimer = 0.25;
+  dom.hud.classList.add('hidden');
+  dom.touchControls.classList.add('hidden');
+  rt.jetpackTimer = 0;
+  jetpackGroup.visible = false;
+  finishArch.visible = false;
+  clearEntities();
+  sfx.win();
+  haptic([25, 45, 25]);
+  spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 1.8, 0), 0xffd15c, 28, 12);
+  if (animCtx.isRigged && animCtx.animActions.dance) playAnim('dance', 1.0, 0.18);
+  else if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.9, 0.22);
+
+  const earnedStars = rt.runCoins >= rt.currentLevel.targetCoins
+    ? 3
+    : rt.runCoins >= Math.floor(rt.currentLevel.targetCoins * 0.5)
+      ? 2
+      : 1;
+  const prevStars = save.starsByLevel[rt.currentLevel.id] || 0;
+  save.starsByLevel[rt.currentLevel.id] = Math.max(prevStars, earnedStars);
+  save.totalCoins += rt.runCoins + rt.currentLevel.rewardCoins;
+  if (rt.currentLevel.isDaily) {
+    save.dailyDoneDate = getTodayKey();
+  } else if (rt.currentLevel.id >= save.unlockedLevel && rt.currentLevel.id < LEVELS.length) {
+    save.unlockedLevel = rt.currentLevel.id + 1;
+  }
+  const finalScore = Math.floor(rt.score);
+  if (finalScore > save.bestScore) save.bestScore = finalScore;
+  recordCharRun(finalScore, true);
+  persistSave();
+  syncMenuStats();
+
+  document.getElementById('go-kicker').textContent = 'STAGE CLEARED!';
+  document.getElementById('go-title').textContent = rt.currentLevel.isDaily
+    ? 'چالش روزانه کامل شد! 🎉'
+    : `مرحله ${rt.currentLevel.id} تکمیل شد!`;
+  const starsEl = document.getElementById('go-stars');
+  starsEl.textContent = [0, 1, 2].map((i) => (i < earnedStars ? '⭐' : '☆')).join('');
+  starsEl.classList.remove('hidden');
+  document.getElementById('go-score').textContent = finalScore.toLocaleString('en-US');
+  document.getElementById('go-best').textContent = save.bestScore.toLocaleString('en-US');
+  document.getElementById('go-dist').textContent = `${Math.floor(rt.distance)}m`;
+  document.getElementById('go-coins').textContent = `${rt.runCoins} (+${rt.currentLevel.rewardCoins})`;
+
+  const reviveBtn = document.getElementById('btn-revive');
+  if (reviveBtn) reviveBtn.classList.add('hidden');
+  document.getElementById('btn-next-level').classList.toggle(
+    'hidden',
+    rt.currentLevel.isDaily || rt.currentLevel.id >= LEVELS.length
+  );
+  showToast('آفرین! 🎉');
+}
+
+export function triggerHit(impactPos, fatal = false) {
+  if (rt.invulnTimer > 0) return;
+  if (rt.activeBoardTimer > 0) {
+    rt.activeBoardTimer = 0;
+    hoverboardGroup.visible = false;
+    rt.invulnTimer = 1.4;
+    rt.shakeTimer = 0.28;
+    pushBackChaser(14);
+    dom.hitFlash.classList.add('active');
+    setTimeout(() => dom.hitFlash.classList.remove('active'), 180);
+    spawnBurst(impactPos || new THREE.Vector3(rt.playerX, rt.playerY + 0.6, 0), 0x48e5ff, 20, 10);
+    sfx.boardBreak();
+    showToast('هاوربورد نجاتت داد!');
+    return;
+  }
+
+  if (!fatal && chaserState.alertTimer <= 0) {
+    engageChaserStumble(rt.playerX);
+    rt.stumbleRecoilTimer = 0.42;
+    rt.invulnTimer = 0.95;
+    rt.shakeTimer = 0.32;
+    dom.hitFlash.classList.add('active');
+    setTimeout(() => dom.hitFlash.classList.remove('active'), 200);
+    spawnBurst(impactPos || new THREE.Vector3(rt.playerX, rt.playerY + 0.8, 0), 0xff4f6d, 14, 8);
+    sfx.boardBreak();
+    showToast('سرعتت کم شد! سریع فرار کن ⚔️');
+    return;
+  }
+
+  snapChaserCatch(rt.playerX);
+  rt.state = 'gameover';
+  rt.shakeTimer = 0.4;
+  dom.hitFlash.classList.add('active');
+  setTimeout(() => dom.hitFlash.classList.remove('active'), 240);
+  spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 0.9, 0), 0xff7e57, 22, 10);
+  sfx.crash();
+  if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.4, 0.25);
+
+  const finalScore = Math.floor(rt.score);
+  save.totalCoins += rt.runCoins;
+  const isNewRecord = finalScore > save.bestScore;
+  if (isNewRecord) save.bestScore = finalScore;
+  recordCharRun(finalScore, false);
+  persistSave();
+  syncMenuStats();
+
+  document.getElementById('go-kicker').textContent = fatal ? 'CRASHED' : 'CAUGHT BY CHASER';
+  document.getElementById('go-title').textContent = isNewRecord ? 'رکورد جدید! 🎉' : fatal ? 'برخورد شدید!' : 'شکارچی بهت رسید! ⚔️';
+  document.getElementById('go-stars').classList.add('hidden');
+  document.getElementById('btn-next-level').classList.add('hidden');
+  const reviveBtn = document.getElementById('btn-revive');
+  if (reviveBtn) reviveBtn.classList.toggle('hidden', rt.reviveUsed || save.totalCoins < 150);
+  document.getElementById('go-score').textContent = finalScore.toLocaleString('en-US');
+  document.getElementById('go-best').textContent = save.bestScore.toLocaleString('en-US');
+  document.getElementById('go-dist').textContent = `${Math.floor(rt.distance)}m`;
+  document.getElementById('go-coins').textContent = rt.runCoins.toLocaleString('en-US');
+
+  dom.touchControls.classList.add('hidden');
+  dom.gameoverOverlay.classList.remove('hidden');
+}
+
+export function togglePause() {
+  if (rt.state === 'playing') {
+    rt.state = 'paused';
+    dom.pauseOverlay.classList.remove('hidden');
+    dom.touchControls.classList.add('hidden');
+  } else if (rt.state === 'paused') {
+    rt.state = 'playing';
+    dom.pauseOverlay.classList.add('hidden');
+    dom.touchControls.classList.toggle('hidden', !save.showTouchPad);
+  }
+}
+
+export function enterPhotoMode() {
+  if (rt.state === 'photo') return exitPhotoMode();
+  rt.prevState = rt.state;
+  rt.state = 'photo';
+  dom.hud.classList.add('hidden');
+  dom.menuOverlay.classList.add('hidden');
+  dom.pauseOverlay.classList.add('hidden');
+  dom.touchControls.classList.add('hidden');
+  dom.settingsDrawer.classList.add('hidden');
+  dom.photoBar.classList.remove('hidden');
+  orbit.target.set(rt.playerX, rt.playerY + 0.95, 0);
+  orbit.enabled = true;
+}
+
+export function exitPhotoMode() {
+  orbit.enabled = false;
+  dom.photoBar.classList.add('hidden');
+  rt.state = rt.prevState === 'playing' ? 'playing' : 'menu';
+  if (rt.state === 'playing') {
+    dom.hud.classList.remove('hidden');
+    dom.touchControls.classList.toggle('hidden', !save.showTouchPad);
+  } else {
+    dom.menuOverlay.classList.remove('hidden');
+  }
+}
+
+export function returnToMenu() {
+  rt.state = 'menu';
+  clearEntities();
+  finishArch.visible = false;
+  rt.menuPullTime = 0;
+  rt.menuOrbitYaw = 0;
+  rt.menuOrbitPitch = 0;
+  rt.menuOrbitIdleTimer = 0;
+  ghostGroup.visible = false;
+  sfx.updateAmbience(false, 0, 0);
+  rt.laneIdx = 1;
+  rt.playerX = 0;
+  rt.playerY = 0;
+  rt.groundY = 0;
+  rt.isSliding = false;
+  hoverboardGroup.visible = false;
+  rt.jetpackTimer = 0;
+  jetpackGroup.visible = false;
+  orbit.enabled = false;
+  dom.hud.classList.add('hidden');
+  dom.pauseOverlay.classList.add('hidden');
+  dom.gameoverOverlay.classList.add('hidden');
+  dom.touchControls.classList.add('hidden');
+  dom.menuOverlay.classList.remove('hidden');
+  syncMenuStats();
+  if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 1.08, 0.25);
+}
+
+export function setMusicTrack(id) {
+  sfx.unlock();
+  save.musicTrack = MUSIC_TRACKS[id] ? id : 'off';
+  persistSave();
+  sfx.setMusicTrack(save.musicTrack);
+  syncMusicUI();
+  const tr = MUSIC_TRACKS[save.musicTrack];
+  showToast(save.musicTrack === 'off' ? 'موزیک خاموش شد 🔇' : `🎵 ${tr.name}`);
+}
+
+export function cycleMusicTrack() {
+  const curIdx = MUSIC_ORDER.indexOf(save.musicTrack || 'shuto');
+  const next = MUSIC_ORDER[(curIdx + 1) % MUSIC_ORDER.length];
+  setMusicTrack(next);
+}
+
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  updateMood(dt, setZoneBadge);
+  if (animCtx.mixer && rt.state !== 'paused') animCtx.mixer.update(dt);
+  if (animCtx.rivalMixer && rt.state === 'playing') animCtx.rivalMixer.update(dt);
+  if (rt.state !== 'paused' && rt.state !== 'photo') updateChaserMixer(dt);
+
+  const envMove = rt.state === 'playing' ? rt.speed * dt : rt.state === 'menu' ? -1.45 * dt : 0;
+  const maxChunkZ = (rt.state === 'menu' || rt.state === 'photo') ? CHUNK_LEN * 4.5 : CHUNK_LEN * 1.3;
+  const minChunkZ = maxChunkZ - CHUNK_LEN * CHUNK_COUNT;
+  for (const ch of chunks) {
+    ch.position.z += envMove;
+    while (ch.position.z > maxChunkZ) ch.position.z -= CHUNK_LEN * CHUNK_COUNT;
+    while (ch.position.z < minChunkZ) ch.position.z += CHUNK_LEN * CHUNK_COUNT;
+  }
+
+  for (const tr of skyTrails) {
+    tr.position.z += tr.userData.spd * dt + envMove * 0.2;
+    if (tr.position.z > 24) tr.position.z = -185;
+    if (tr.position.z < -195) tr.position.z = 18;
+  }
+
+  const rPos = rainLayer.pts.geometry.attributes.position;
+  for (let i = 0; i < rPos.count; i++) {
+    let y = rPos.getY(i) - 18 * dt;
+    let z = rPos.getZ(i) + envMove * 1.1;
+    if (y < 0) y += rainLayer.spreadY;
+    if (z > 14) z -= rainLayer.spreadZ;
+    rPos.setY(i, y);
+    rPos.setZ(i, z);
+  }
+  rPos.needsUpdate = true;
+
+  const pPos = petalLayer.pts.geometry.attributes.position;
+  for (let i = 0; i < pPos.count; i++) {
+    let x = pPos.getX(i) + Math.sin(now * 0.001 + i) * 0.9 * dt;
+    let y = pPos.getY(i) - 1.5 * dt;
+    let z = pPos.getZ(i) + envMove * 0.85;
+    if (y < 0.2) y += petalLayer.spreadY;
+    if (z > 14) z -= petalLayer.spreadZ;
+    pPos.setX(i, x);
+    pPos.setY(i, y);
+    pPos.setZ(i, z);
+  }
+  pPos.needsUpdate = true;
+
+  for (let i = 0; i < POOL_SIZE; i++) {
+    const m = burstPool[i];
+    if (!m.userData.active) continue;
+    m.userData.life -= dt;
+    if (m.userData.life <= 0) {
+      m.userData.active = false;
+      m.visible = false;
+      continue;
+    }
+    m.userData.v.y -= 17 * dt;
+    m.position.addScaledVector(m.userData.v, dt);
+    m.material.opacity = m.userData.life / m.userData.maxLife;
+  }
+
+  if (rt.state !== 'playing') sfx.updateAmbience(false, 0, 0);
+  sfx.updateMusic(dt, rt.state === 'playing');
+
+  if (rt.state === 'playing') {
+    const activeBoard = rt.activeBoardTimer > 0 ? getActiveBoard() : null;
+    const normalSpd = getProgressionSpeed(rt.distance);
+    const boardBoost = activeBoard && activeBoard.id === 'volt' ? 1.08 : 1.0;
+    const jetBoost = rt.jetpackTimer > 0 ? 1.12 : 1.0;
+    if (chaserState.slowdownTimer > 0) {
+      chaserState.slowdownTimer -= dt;
+      rt.speed = Math.max(11.5, normalSpd * 0.65);
+    } else {
+      rt.speed += (normalSpd * boardBoost * jetBoost - rt.speed) * (1 - Math.exp(-dt * 3.0));
+    }
+    rt.distance += rt.speed * dt;
+    save.stats.totalDistance = (save.stats.totalDistance || 0) + rt.speed * dt;
+    const boardScoreMult = activeBoard && activeBoard.id === 'blaze' ? 2 : 1;
+    const charScoreMult = getActiveChar().perk === 'score_boost' ? 1.5 : 1;
+    rt.score += rt.speed * dt * 1.6 * rt.multiplier * boardScoreMult * charScoreMult;
+
+    buddyGroup.visible = true;
+    buddyGroup.position.set(0.88 + Math.sin(now * 0.0022) * 0.12, 1.98 + Math.sin(now * 0.004) * 0.14, 0.12);
+    buddyGroup.rotation.y = now * 0.0018;
+    const dangerAhead = obstacles.some(
+      (o) => o.userData.type === 'tram' && o.userData.oncomingSpeed && Math.abs(o.position.x - rt.playerX) < 1.3 && o.position.z < -4 && o.position.z > -42
+    );
+    buddyHalo.material = dangerAhead ? buddyHalo.userData.neonA : buddyHalo.userData.neonB;
+    rt.buddyGiftTimer -= dt;
+    if (rt.buddyGiftTimer <= 0) {
+      rt.buddyGiftTimer = 12;
+      rt.runCoins += 1;
+      save.stats.totalCollected = (save.stats.totalCollected || 0) + 1;
+      sfx.coin(2);
+      spawnBurst(new THREE.Vector3(rt.playerX + 0.85, rt.playerY + 2.0, 0.1), 0xffd15c, 6, 4.0);
+      showToast('خرس پرنده یک سکه هدیه داد! 🧸');
+    }
+
+    if (rt.headstartTimer > 0) {
+      rt.headstartTimer -= dt;
+      if (rt.headstartTimer <= 0 || rt.jetpackTimer > 0) {
+        const hsBtn = document.getElementById('btn-headstart');
+        if (hsBtn) hsBtn.classList.add('hidden');
+      }
+    }
+
+    const speedRatio = Math.max(0, Math.min(1, (rt.speed - 17) / 24));
+    sfx.updateAmbience(true, rainLayer.mat.opacity, speedRatio);
+
+    updateRivalAvoidance(dt, now, normalSpd);
+
+    if (rt.playerY <= rt.groundY + 0.08 && !rt.isSliding && rt.groundY === 0) {
+      rt.footSplashTimer -= dt;
+      if (rt.footSplashTimer <= 0) {
+        spawnBurst(new THREE.Vector3(rt.playerX + (Math.random() - 0.5) * 0.28, 0.08, 0.2), 0xa8e4ff, 2, 2.4);
+        rt.footSplashTimer = 0.24;
+      }
+    }
+
+    updateChaser(dt, rt.speed, rt.playerX, rt.groundY);
+
+    if (rt.runMode === 'stage') {
+      const rem = rt.currentLevel.targetDistance - rt.distance;
+      if (rem < 95 && rem > -10) {
+        finishArch.visible = true;
+        finishArch.position.z = -rem;
+      }
+      if (rem <= 0) finishStage();
+    }
+
+    if (rt.comboTimer > 0) {
+      rt.comboTimer -= dt;
+      if (rt.comboTimer <= 0) rt.multiplier = 1;
+    }
+    if (rt.invulnTimer > 0) rt.invulnTimer -= dt;
+    if (rt.activeBoardTimer > 0) {
+      rt.activeBoardTimer -= dt;
+      if (rt.activeBoardTimer <= 0) {
+        hoverboardGroup.visible = false;
+        if (animCtx.isRigged && animCtx.animActions.run) playAnim('run', 1.0, 0.16);
+        showToast('زمان هاوربورد تموم شد');
+      }
+    }
+    if (rt.magnetTimer > 0) rt.magnetTimer -= dt;
+    if (rt.sneakerTimer > 0) rt.sneakerTimer -= dt;
+    if (rt.jetpackTimer > 0) {
+      rt.jetpackTimer -= dt;
+      jetpackGroup.visible = true;
+      rt.jetpackCoinTimer -= dt;
+      if (rt.jetpackCoinTimer <= 0) {
+        spawnCoin(rt.laneIdx, -42, 4.45);
+        spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 0.25, 0.3), 0xffa838, 3, 4.2);
+        rt.jetpackCoinTimer = 0.19;
+      }
+      if (rt.jetpackTimer <= 0) {
+        jetpackGroup.visible = false;
+        showToast('جت‌پک تموم شد!');
+      }
+    } else {
+      jetpackGroup.visible = false;
+    }
+
+    const dx = updatePlayerMotionAndCollisions(dt, { onHit: triggerHit, onToast: showToast });
+    updateCollectibles(dt, now, { onToast: showToast, onBoardCount: setBoardCount });
+
+    rt.spawnCursorZ += rt.speed * dt;
+    const stopSpawning = rt.runMode === 'stage' && (rt.currentLevel.targetDistance - rt.distance) < 95;
+    while (rt.spawnCursorZ > -106 && !stopSpawning) {
+      rt.spawnCursorZ -= spawnPattern(rt.spawnCursorZ, { spawnCoinLine, spawnPowerup });
+    }
+
+    playerRoot.position.set(rt.playerX, rt.playerY, 0);
+    const baseRotY = save.flip180 ? 0 : Math.PI;
+    const isAirborne = rt.playerY > rt.groundY + 0.14;
+    let recoilX = 0;
+    let recoilZ = 0;
+    if (rt.stumbleRecoilTimer > 0) {
+      rt.stumbleRecoilTimer -= dt;
+      recoilX = -Math.sin(rt.stumbleRecoilTimer * 24) * 0.22;
+      recoilZ = Math.cos(rt.stumbleRecoilTimer * 30) * 0.18;
+    }
+    characterAnchor.rotation.y = isAirborne ? baseRotY : baseRotY - dx * 0.11;
+    characterAnchor.rotation.z = (isAirborne ? 0 : -dx * 0.08) + recoilZ;
+    if (rt.isSliding && !animCtx.animActions.slide) {
+      characterAnchor.rotation.x = 0.58 + recoilX;
+      characterAnchor.scale.set(1.0, 0.82, 1.0);
+    } else if (rt.jetpackTimer > 0) {
+      characterAnchor.rotation.x = 0.38;
+      characterAnchor.scale.set(1, 1, 1);
+    } else if (isAirborne && !animCtx.animActions.jump) {
+      characterAnchor.rotation.x = 0.14 + recoilX;
+      characterAnchor.scale.set(0.97, 1.04, 0.97);
+    } else {
+      characterAnchor.rotation.x = recoilX;
+      characterAnchor.scale.set(1, 1, 1);
+    }
+    if (animCtx.isRigged && animCtx.animActions.run && animCtx.activeAction === animCtx.animActions.run) {
+      animCtx.animActions.run.timeScale = Math.max(1.12, Math.min(1.62, 0.85 + rt.speed * 0.02));
+    }
+
+    shadowMesh.position.set(rt.playerX, rt.groundY + 0.03, 0);
+    shadowMesh.scale.setScalar(Math.max(0.45, 1 - (rt.playerY - rt.groundY) * 0.14));
+    playerRoot.visible = rt.invulnTimer > 0 ? Math.floor(now / 70) % 2 === 0 : true;
+    updateHUD(chaserState.alertTimer);
+  } else if (rt.state === 'celebrate') {
+    hideChaser();
+    ghostGroup.visible = false;
+    buddyGroup.visible = false;
+    hoverboardGroup.visible = false;
+    playerRoot.visible = true;
+    playerRoot.position.set(rt.playerX, 0, 0);
+    shadowMesh.position.set(rt.playerX, 0.03, 0);
+    shadowMesh.scale.setScalar(1);
+    characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0);
+    characterAnchor.scale.set(1, 1, 1);
+
+    rt.celebrateConfettiTimer -= dt;
+    if (rt.celebrateConfettiTimer <= 0) {
+      const col = [0xffd15c, 0x48e5ff, 0xff7e57, 0x5cff9d][Math.floor(Math.random() * 4)];
+      spawnBurst(new THREE.Vector3(rt.playerX + (Math.random() - 0.5) * 2.2, 2.6, (Math.random() - 0.5) * 1.2), col, 10, 7);
+      rt.celebrateConfettiTimer = 0.55;
+    }
+
+    rt.celebrateTimer -= dt;
+    if (rt.celebrateTimer <= 0) {
+      rt.state = 'gameover';
+      dom.gameoverOverlay.classList.remove('hidden');
+    }
+  } else if (rt.state === 'menu') {
+    sfx.updateAmbience(false, 0, 0);
+    ghostGroup.visible = false;
+    buddyGroup.visible = false;
+    hideChaser();
+    playerRoot.visible = true;
+    playerRoot.position.set(0, 0, 0);
+    shadowMesh.position.set(0, 0.03, 0);
+    shadowMesh.scale.setScalar(1);
+    characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0);
+    characterAnchor.scale.set(1, 1, 1);
+    rt.menuPullTime += dt;
+  } else if (rt.state === 'photo') {
+    orbit.update();
+  }
+
+  playerSpot.position.set(rt.playerX, rt.playerY + (rt.state === 'menu' ? 2.4 : 3.0), rt.state === 'menu' ? 4.0 : 2.2);
+
+  if (rt.state !== 'photo') {
+    let targetCamX = rt.playerX * 0.62;
+    let targetCamY = rt.playerY + 3.9;
+    let targetCamZ = 8.2;
+    let targetLookX = rt.playerX * 0.45;
+    let targetLookY = rt.playerY + 1.35;
+    let targetLookZ = -7;
+    let targetFov = 56 + (rt.state === 'playing' ? Math.min(4.5, ((rt.speed - 16) / 14) * 4.5) : 0);
+
+    if (rt.state === 'celebrate') {
+      targetCamX = rt.playerX + Math.sin(now * 0.0012) * 1.1;
+      targetCamY = 1.65;
+      targetCamZ = 4.2;
+      targetLookX = rt.playerX;
+      targetLookY = 0.95;
+      targetLookZ = 0;
+      targetFov = 46;
+    } else if (rt.state === 'menu') {
+      if (!rt.menuOrbitDragging) {
+        if (rt.menuOrbitIdleTimer > 0) {
+          rt.menuOrbitIdleTimer -= dt;
+        } else {
+          const ret = 1 - Math.exp(-dt * 3.8);
+          rt.menuOrbitYaw += (0 - rt.menuOrbitYaw) * ret;
+          rt.menuOrbitPitch += (0 - rt.menuOrbitPitch) * ret;
+        }
+      }
+      const pull = Math.min(1, rt.menuPullTime * 0.08);
+      const radius = 3.7 + pull * 2.5;
+      const basePitch = 0.16 + pull * 0.08;
+      const yaw = rt.menuOrbitYaw + (rt.menuOrbitIdleTimer <= 0 && !rt.menuOrbitDragging ? Math.sin(now * 0.00045) * 0.11 : 0);
+      const pitch = Math.max(0.05, Math.min(0.85, basePitch + rt.menuOrbitPitch));
+      targetCamX = Math.sin(yaw) * Math.cos(pitch) * radius;
+      targetCamY = 1.05 + Math.sin(pitch) * radius;
+      targetCamZ = Math.cos(yaw) * Math.cos(pitch) * radius;
+      targetLookX = 0;
+      targetLookY = 1.05;
+      targetLookZ = 0;
+      targetFov = 46;
+    } else if (save.cameraMode === 'close') {
+      targetCamY = rt.playerY + 3.0;
+      targetCamZ = 6.4;
+    } else if (save.cameraMode === 'high') {
+      targetCamY = rt.playerY + 5.6;
+      targetCamZ = 9.6;
+    }
+
+    if (rt.shakeTimer > 0) {
+      rt.shakeTimer -= dt;
+      targetCamX += (Math.random() - 0.5) * 0.18;
+      targetCamY += (Math.random() - 0.5) * 0.12;
+    }
+
+    if (rt.camSweepTimer > 0 && rt.state === 'playing') {
+      rt.camSweepTimer = Math.max(0, rt.camSweepTimer - dt);
+      const t = 1 - rt.camSweepTimer / 0.72;
+      const ease = t * t * (3 - 2 * t);
+      const arcAngle = ease * Math.PI * 0.5;
+      const sweepX = targetCamX + Math.sin(arcAngle * 2) * 3.2 * (1 - ease);
+      const sweepY = THREE.MathUtils.lerp(2.0, targetCamY, ease);
+      const sweepZ = THREE.MathUtils.lerp(4.6, targetCamZ, ease);
+      camera.position.set(sweepX, sweepY, sweepZ);
+      camera.fov = THREE.MathUtils.lerp(46, targetFov, ease);
+      camera.updateProjectionMatrix();
+      camera.lookAt(
+        THREE.MathUtils.lerp(0, targetLookX, ease),
+        THREE.MathUtils.lerp(1.05, targetLookY, ease),
+        THREE.MathUtils.lerp(0, targetLookZ, ease)
+      );
+    } else {
+      const ca = 1 - Math.exp(-dt * 8);
+      camera.position.x += (targetCamX - camera.position.x) * ca;
+      camera.position.y += (targetCamY - camera.position.y) * ca;
+      camera.position.z += (targetCamZ - camera.position.z) * ca;
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-dt * 5));
+      camera.updateProjectionMatrix();
+      camera.lookAt(targetLookX, targetLookY, targetLookZ);
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+export function startLoop() {
+  lastTime = performance.now();
+  requestAnimationFrame(animate);
+}
+
+export function bindControlsAndEvents() {
+  document.querySelectorAll('[data-music]').forEach((btn) => {
+    btn.addEventListener('click', () => setMusicTrack(btn.dataset.music));
+  });
+  document.getElementById('btn-music').addEventListener('click', cycleMusicTrack);
+  document.getElementById('btn-pause-music').addEventListener('click', cycleMusicTrack);
+
+  document.querySelectorAll('[data-pose]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const pose = btn.dataset.pose;
+      if (!animCtx.isRigged || !animCtx.animActions[pose]) return showToast('این انیمیشن برای کاراکتر فعلی موجود نیست');
+      playAnim(pose, pose === 'jump' ? (getActiveChar().jumpTimeScale || 1.2) : 1.0, 0.14);
+      if (pose === 'jump' && getActiveChar().jumpStartSec) animCtx.animActions.jump.time = getActiveChar().jumpStartSec;
+      document.querySelectorAll('[data-pose]').forEach((el) => el.classList.toggle('active', el === btn));
+    });
+  });
+
+  document.querySelectorAll('[data-mood]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      save.moodMode = btn.dataset.mood;
+      persistSave();
+      document.querySelectorAll('[data-mood]').forEach((el) => el.classList.toggle('active', el.dataset.mood === save.moodMode));
+    });
+  });
+  document.querySelectorAll('[data-cam]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      save.cameraMode = btn.dataset.cam;
+      persistSave();
+      document.querySelectorAll('[data-cam]').forEach((el) => el.classList.toggle('active', el === btn));
+    });
+  });
+
+  document.getElementById('btn-play').addEventListener('click', () => startRun('stage'));
+  document.getElementById('btn-daily').addEventListener('click', () => {
+    if (save.dailyDoneDate === getTodayKey()) return showToast('چالش امروز رو انجام دادی! فردا برگرد 📅');
+    rt.currentLevel = getDailyChallengeLevel();
+    startRun('stage');
+  });
+  document.getElementById('btn-revive').addEventListener('click', () => {
+    if (rt.reviveUsed || save.totalCoins < 150) return;
+    save.totalCoins -= 150;
+    rt.reviveUsed = true;
+    persistSave();
+    syncMenuStats();
+    rt.state = 'playing';
+    rt.invulnTimer = 2.6;
+    pushBackChaser(15);
+    dom.gameoverOverlay.classList.add('hidden');
+    dom.touchControls.classList.toggle('hidden', !save.showTouchPad);
+    spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 1.0, 0), 0x48e5ff, 26, 12);
+    sfx.powerup();
+    haptic([20, 40, 20]);
+    if (animCtx.isRigged && animCtx.animActions.run) playAnim('run', 1.0, 0.14);
+    showToast('برگشتی به بازی! ❤️');
+  });
+  document.getElementById('btn-endless').addEventListener('click', () => startRun('endless'));
+  document.getElementById('btn-retry').addEventListener('click', () => startRun(rt.runMode));
+  document.getElementById('btn-next-level').addEventListener('click', () => {
+    const next = LEVELS.find((x) => x.id === rt.currentLevel.id + 1);
+    if (next) rt.currentLevel = next;
+    startRun('stage');
+  });
+  document.getElementById('btn-pause-restart').addEventListener('click', () => startRun(rt.runMode));
+  document.getElementById('btn-resume').addEventListener('click', togglePause);
+  document.getElementById('btn-pause').addEventListener('click', togglePause);
+  document.getElementById('btn-pause-menu').addEventListener('click', returnToMenu);
+  document.getElementById('btn-go-menu').addEventListener('click', returnToMenu);
+  document.getElementById('btn-photo').addEventListener('click', enterPhotoMode);
+  document.getElementById('btn-menu-photo').addEventListener('click', enterPhotoMode);
+  document.getElementById('btn-exit-photo').addEventListener('click', exitPhotoMode);
+  document.getElementById('btn-board').addEventListener('click', () => activateBoard({ onToast: showToast, onBoardCount: setBoardCount }));
+  document.getElementById('btn-headstart').addEventListener('click', () => {
+    if (rt.state !== 'playing' || rt.headstartTimer <= 0 || rt.jetpackTimer > 0 || save.totalCoins < 100) return;
+    save.totalCoins -= 100;
+    persistSave();
+    syncMenuStats();
+    rt.headstartTimer = 0;
+    rt.jetpackTimer = 5.5;
+    const hsBtn = document.getElementById('btn-headstart');
+    if (hsBtn) hsBtn.classList.add('hidden');
+    sfx.powerup();
+    haptic([20, 40, 20]);
+    spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 1.0, 0), 0xffb347, 18, 9);
+    showToast('شروع سریع جت‌پکی! 🚀');
+  });
+
+  document.getElementById('btn-open-levels').addEventListener('click', () => {
+    renderLevelsGrid(() => startRun('stage'));
+    dom.levelsOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-levels').addEventListener('click', () => dom.levelsOverlay.classList.add('hidden'));
+
+  document.getElementById('btn-open-shop').addEventListener('click', () => {
+    renderShop();
+    dom.shopOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-shop').addEventListener('click', () => dom.shopOverlay.classList.add('hidden'));
+  document.getElementById('btn-buy-board-charge').addEventListener('click', () => {
+    if (save.totalCoins < 60) return showToast('سکه کافی نداری!');
+    save.totalCoins -= 60;
+    save.boardStock += 1;
+    rt.boardsOwned = save.boardStock;
+    setBoardCount(rt.boardsOwned);
+    persistSave();
+    syncMenuStats();
+    renderShop();
+    sfx.coin(5);
+    haptic(14);
+    showToast('+۱ شارژ هاوربورد خریداری شد!');
+  });
+
+  document.getElementById('btn-open-missions').addEventListener('click', () => {
+    renderMissions();
+    dom.missionsOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-missions').addEventListener('click', () => dom.missionsOverlay.classList.add('hidden'));
+
+  document.getElementById('btn-open-wheel').addEventListener('click', () => {
+    const doneToday = save.wheelDate === getTodayKey();
+    document.getElementById('btn-spin-wheel').disabled = doneToday;
+    document.getElementById('btn-spin-wheel').textContent = doneToday ? 'فردا دوباره بیا ✓' : 'چرخاندن چرخ 🎡';
+    dom.wheelOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-wheel').addEventListener('click', () => dom.wheelOverlay.classList.add('hidden'));
+  document.getElementById('btn-spin-wheel').addEventListener('click', () => {
+    if (rt.wheelSpinning || save.wheelDate === getTodayKey()) return;
+    sfx.unlock();
+    rt.wheelSpinning = true;
+    const pickIdx = Math.floor(Math.random() * WHEEL_PRIZES.length);
+    const prize = WHEEL_PRIZES[pickIdx];
+    const sliceCenter = pickIdx * 60 + 30;
+    rt.wheelAngle += 360 * 5 + (360 - sliceCenter);
+    document.getElementById('lucky-wheel').style.transform = `rotate(${rt.wheelAngle}deg)`;
+    document.getElementById('btn-spin-wheel').disabled = true;
+    document.getElementById('wheel-result').textContent = 'در حال چرخش...';
+    setTimeout(() => {
+      rt.wheelSpinning = false;
+      save.wheelDate = getTodayKey();
+      save.totalCoins += prize.coins;
+      save.boardStock += prize.boards;
+      rt.boardsOwned = save.boardStock;
+      setBoardCount(rt.boardsOwned);
+      persistSave();
+      syncMenuStats();
+      document.getElementById('wheel-result').textContent = `تبریک! برنده شدی: ${prize.label}`;
+      document.getElementById('btn-spin-wheel').textContent = 'فردا دوباره بیا ✓';
+      sfx.win();
+      haptic([20, 35, 20]);
+      showToast(prize.label);
+    }, 3250);
+  });
+
+  document.getElementById('btn-open-board').addEventListener('click', () => {
+    renderLeaderboard();
+    dom.leaderboardOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-board').addEventListener('click', () => dom.leaderboardOverlay.classList.add('hidden'));
+
+  document.getElementById('btn-char-prev').addEventListener('click', () => cycleCharacter(-1));
+  document.getElementById('btn-char-next').addEventListener('click', () => cycleCharacter(1));
+
+  document.getElementById('btn-open-chars').addEventListener('click', () => {
+    renderCharsGrid(() => { syncMenuStats(); loadCharacter(true); });
+    dom.charsOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-chars').addEventListener('click', () => dom.charsOverlay.classList.add('hidden'));
+
+  document.getElementById('btn-snap').addEventListener('click', () => {
+    renderer.render(scene, camera);
+    const a = document.createElement('a');
+    a.download = `nikan-run-${Date.now()}.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+    showToast('عکس ذخیره شد!');
+  });
+
+  document.getElementById('btn-settings').addEventListener('click', () => dom.settingsDrawer.classList.toggle('hidden'));
+  document.getElementById('btn-close-settings').addEventListener('click', () => dom.settingsDrawer.classList.add('hidden'));
+
+  bindSwitch('toggle-audio', save.audioEnabled, (v) => { save.audioEnabled = v; sfx.setSfxEnabled(v); });
+  bindSwitch('toggle-facing', save.flip180, (v) => { save.flip180 = v; });
+  bindSwitch('toggle-pad', save.showTouchPad, (v) => {
+    save.showTouchPad = v;
+    if (rt.state === 'playing') dom.touchControls.classList.toggle('hidden', !v);
+  });
+
+  document.querySelectorAll('.pad-btn').forEach((btn) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sfx.unlock();
+      const a = btn.dataset.act;
+      if (a === 'left') moveLane(-1);
+      if (a === 'right') moveLane(1);
+      if (a === 'up') doJump();
+      if (a === 'down') doSlide();
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
+    if (k === 'escape') {
+      if (rt.state === 'photo') exitPhotoMode();
+      else if (rt.state === 'playing' || rt.state === 'paused') togglePause();
+      return;
+    }
+    if (k === 'p') return enterPhotoMode();
+    if (k === 'm') return cycleMusicTrack();
+    if ((k === 'enter' || k === ' ') && !anyModalOpen() && (rt.state === 'menu' || rt.state === 'gameover')) {
+      return startRun(rt.runMode);
+    }
+    if (rt.state !== 'playing') return;
+    if (k === 'a' || k === 'arrowleft') moveLane(-1);
+    if (k === 'd' || k === 'arrowright') moveLane(1);
+    if (k === 'w' || k === 'arrowup' || k === ' ') doJump();
+    if (k === 's' || k === 'arrowdown') doSlide();
+    if (k === 'h') activateBoard({ onToast: showToast, onBoardCount: setBoardCount });
+  });
+
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let lastTapTime = 0;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (rt.state === 'menu') {
+      rt.menuOrbitDragging = true;
+      rt.menuOrbitLastX = e.clientX;
+      rt.menuOrbitLastY = e.clientY;
+      rt.menuOrbitIdleTimer = 2.0;
+      return;
+    }
+    if (rt.state !== 'playing') return;
+    sfx.unlock();
+    touchStartX = e.clientX;
+    touchStartY = e.clientY;
+    const now = performance.now();
+    if (now - lastTapTime < 260) activateBoard({ onToast: showToast, onBoardCount: setBoardCount });
+    lastTapTime = now;
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (rt.state === 'menu' && rt.menuOrbitDragging) {
+      const dx = e.clientX - rt.menuOrbitLastX;
+      const dy = e.clientY - rt.menuOrbitLastY;
+      rt.menuOrbitLastX = e.clientX;
+      rt.menuOrbitLastY = e.clientY;
+      rt.menuOrbitYaw -= dx * 0.0085;
+      rt.menuOrbitPitch = Math.max(-0.18, Math.min(0.62, rt.menuOrbitPitch + dy * 0.006));
+      rt.menuOrbitIdleTimer = 2.0;
+    }
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    if (rt.state === 'menu') {
+      rt.menuOrbitDragging = false;
+      rt.menuOrbitIdleTimer = 2.0;
+      return;
+    }
+    if (rt.state !== 'playing') return;
+    const dx = e.clientX - touchStartX;
+    const dy = e.clientY - touchStartY;
+    if (Math.hypot(dx, dy) < 24) return;
+    if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
+    else if (dy < 0) doJump();
+    else doSlide();
+  });
+  canvas.addEventListener('pointercancel', () => {
+    rt.menuOrbitDragging = false;
+    rt.menuOrbitIdleTimer = 2.0;
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+}
+
+function pushGuardState() {
+  try {
+    history.pushState({ nikanGuard: true }, '', window.location.href);
+  } catch { /* ignore */ }
+}
+
+export function registerBackGuard() {
+  pushGuardState();
+  document.getElementById('btn-exit-stay').addEventListener('click', () => {
+    dom.exitOverlay.classList.add('hidden');
+    pushGuardState();
+  });
+  document.getElementById('btn-exit-confirm').addEventListener('click', () => {
+    rt.allowExit = true;
+    dom.exitOverlay.classList.add('hidden');
+    history.back();
+  });
+
+  window.addEventListener('popstate', () => {
+    if (rt.allowExit) return;
+    const overlays = [
+      dom.settingsDrawer,
+      dom.levelsOverlay,
+      dom.shopOverlay,
+      dom.missionsOverlay,
+      dom.wheelOverlay,
+      dom.leaderboardOverlay,
+      dom.charsOverlay,
+      dom.exitOverlay,
+    ];
+    for (const el of overlays) {
+      if (!el.classList.contains('hidden')) {
+        el.classList.add('hidden');
+        return pushGuardState();
+      }
+    }
+    if (rt.state === 'photo') { exitPhotoMode(); return pushGuardState(); }
+    if (rt.state === 'playing') { togglePause(); return pushGuardState(); }
+    if (rt.state === 'paused' || rt.state === 'gameover') { returnToMenu(); return pushGuardState(); }
+    dom.exitOverlay.classList.remove('hidden');
+    pushGuardState();
+  });
+}

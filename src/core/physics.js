@@ -1,0 +1,254 @@
+/* =========================================================================
+   NIKAN RUN — Physics, Lane Switch, Jump/Slide, Collisions & Rival Avoidance
+   ========================================================================= */
+
+import * as THREE from 'three';
+import { LANES, GRAVITY, JUMP_VEL, SUPER_JUMP_VEL } from './constants.js';
+import { save, persistSave, getActiveChar, getActiveBoard, haptic } from '../data/save.js';
+import { rt } from './state.js';
+import { sfx } from '../systems/audio.js';
+import { animCtx, playAnim } from './animations.js';
+import {
+  scene,
+  spawnBurst,
+  hoverboardGroup,
+  applyEquippedBoardStyle,
+  ghostGroup,
+} from '../world/scene.js';
+import { obstacles } from '../systems/obstacles.js';
+
+export function getProgressionSpeed(atDistance = rt.distance) {
+  const maxSpd = rt.runMode === 'stage' ? rt.currentLevel.maxSpeed : 27.5;
+  const baseSpd = rt.runMode === 'stage' ? rt.currentLevel.baseSpeed : 16.5;
+  return Math.min(maxSpd, baseSpd + Math.max(0, atDistance) * 0.0055);
+}
+
+export function moveLane(dir) {
+  if (rt.state !== 'playing') return;
+  const next = Math.max(0, Math.min(2, rt.laneIdx + dir));
+  if (next !== rt.laneIdx) {
+    rt.laneIdx = next;
+    sfx.lane();
+  }
+}
+
+export function doJump() {
+  if (rt.state !== 'playing') return;
+  if (rt.activeBoardTimer > 0 || rt.jetpackTimer > 0) return;
+  if (rt.playerY <= rt.groundY + 0.08) {
+    rt.isSliding = false;
+    rt.slideTimer = 0;
+    rt.playerVelY = rt.sneakerTimer > 0 ? SUPER_JUMP_VEL : JUMP_VEL;
+    sfx.jump();
+    if (animCtx.isRigged && animCtx.animActions.jump) {
+      const ch = getActiveChar();
+      playAnim('jump', ch.jumpTimeScale || 1.32, 0.06);
+      if (ch.jumpStartSec) animCtx.animActions.jump.time = ch.jumpStartSec;
+    }
+  } else {
+    rt.jumpBuffer = 0.16;
+  }
+}
+
+export function doSlide() {
+  if (rt.state !== 'playing') return;
+  if (rt.activeBoardTimer > 0 || rt.jetpackTimer > 0) return;
+  if (rt.isSliding) return;
+  if (rt.playerY > rt.groundY + 0.25) rt.playerVelY = Math.min(rt.playerVelY, -32);
+  rt.isSliding = true;
+  rt.slideTimer = 0.46;
+  sfx.slide();
+  if (animCtx.isRigged && animCtx.animActions.slide) playAnim('slide', 1.55, 0.06);
+}
+
+export function activateBoard({ onToast, onBoardCount }) {
+  if (rt.state !== 'playing') return;
+  if (rt.activeBoardTimer > 0 || rt.boardsOwned <= 0) {
+    if (rt.boardsOwned <= 0) onToast('هاوربوردی نداری!');
+    return;
+  }
+  rt.boardsOwned -= 1;
+  save.boardStock = rt.boardsOwned;
+  save.stats.boardsUsed = (save.stats.boardsUsed || 0) + 1;
+  persistSave();
+
+  const b = getActiveBoard();
+  applyEquippedBoardStyle();
+  const chPerk = getActiveChar().perk;
+  const dur = 8 + ((save.upgrades.board || 1) - 1) * 2.2 + (chPerk === 'board_longer' ? 3.0 : 0);
+  rt.activeBoardTimer = dur;
+  rt.isSliding = false;
+  rt.slideTimer = 0;
+  hoverboardGroup.visible = true;
+  onBoardCount(rt.boardsOwned);
+  sfx.powerup();
+  haptic([18, 30, 18]);
+  spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 0.4, 0), b.glowColor, 16, 8);
+  if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.85, 0.14);
+  onToast(`${b.name} فعال شد! 🛹`);
+}
+
+export function updateRivalAvoidance(dt, now, normalSpd) {
+  if (!(rt.runMode === 'endless' || rt.currentLevel.id >= 2)) {
+    ghostGroup.visible = false;
+    return;
+  }
+  const rivalSpd = normalSpd * (0.97 + Math.sin(now * 0.0005) * 0.05);
+  rt.rivalDist += rivalSpd * dt;
+  if (rt.rivalDist < rt.distance - 18) rt.rivalDist = rt.distance + 28;
+  if (rt.rivalDist > rt.distance + 55) rt.rivalDist = rt.distance + 16;
+  const relZ = rt.distance - rt.rivalDist;
+  if (relZ > -58 && relZ < 10) {
+    ghostGroup.visible = true;
+    const blocked = [false, false, false];
+    let mustHop = false;
+    let rivalRoofY = 0;
+    for (const o of obstacles) {
+      const d = o.userData;
+      const dz = o.position.z - relZ;
+      if (dz > -14 && dz < d.halfD + 2.5) {
+        const oLane = LANES.reduce(
+          (best, lx, li) => (Math.abs(lx - o.position.x) < Math.abs(LANES[best] - o.position.x) ? li : best),
+          0
+        );
+        if (d.type === 'tram' || d.type === 'high' || d.type === 'low') {
+          blocked[oLane] = true;
+        }
+        if (Math.abs(o.position.x - ghostGroup.position.x) < d.halfW + 0.35 && Math.abs(dz) < d.halfD + 1.8) {
+          if (d.type === 'low') mustHop = true;
+          else if (d.type === 'tram' || d.type === 'ramp') rivalRoofY = Math.max(rivalRoofY, d.height);
+        }
+      }
+    }
+    const prefOrder = [0, 2, 1].filter((l) => l !== rt.laneIdx).concat([rt.laneIdx]);
+    const safeLane = prefOrder.find((l) => !blocked[l]);
+    if (safeLane !== undefined) rt.rivalLaneX = LANES[safeLane];
+    ghostGroup.position.x += (rt.rivalLaneX - ghostGroup.position.x) * (1 - Math.exp(-dt * 9));
+    const targetRY = rivalRoofY > 0
+      ? rivalRoofY
+      : (mustHop ? 1.25 : (animCtx.rivalModel ? 0 : Math.abs(Math.sin(now * 0.012)) * 0.14));
+    rt.rivalHopY += (targetRY - rt.rivalHopY) * (1 - Math.exp(-dt * 12));
+    ghostGroup.position.y = rt.rivalHopY;
+    ghostGroup.position.z = relZ;
+  } else {
+    ghostGroup.visible = false;
+  }
+}
+
+export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
+  const targetX = LANES[rt.laneIdx];
+  const dx = targetX - rt.playerX;
+  rt.playerX += dx * (1 - Math.exp(-dt * 16));
+
+  if (rt.isSliding) {
+    rt.slideTimer -= dt;
+    if (rt.slideTimer <= 0) {
+      rt.isSliding = false;
+      if (animCtx.isRigged && rt.playerY <= rt.groundY + 0.08) playAnim('run', 1.0, 0.14);
+    }
+  }
+
+  rt.groundY = 0;
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    const oSpd = rt.speed + (o.userData.oncomingSpeed || 0);
+    o.position.z += oSpd * dt;
+    const d = o.userData;
+    const inX = Math.abs(rt.playerX - o.position.x) < d.halfW + 0.28;
+    if (d.type === 'ramp' && inX) {
+      const localZ = -o.position.z;
+      if (localZ <= d.rampStartZ && localZ >= d.rampEndZ) {
+        const t = (d.rampStartZ - localZ) / (d.rampStartZ - d.rampEndZ);
+        rt.groundY = Math.max(rt.groundY, t * d.height);
+      } else if (localZ < d.rampEndZ && localZ >= d.bodyEndZ) {
+        rt.groundY = Math.max(rt.groundY, d.height);
+      }
+    } else if (d.type === 'tram' && inX) {
+      if (Math.abs(o.position.z) < d.halfD + 0.35 && rt.playerY >= d.height - 0.55) {
+        rt.groundY = Math.max(rt.groundY, d.height);
+      }
+    }
+    if (o.position.z > 16) {
+      scene.remove(o);
+      obstacles.splice(i, 1);
+    }
+  }
+
+  const boardHoverY = rt.activeBoardTimer > 0 ? (getActiveBoard().id === 'sky' ? 1.15 : 0.22) : 0;
+  const effectiveGround = rt.jetpackTimer > 0 ? 4.1 : Math.max(rt.groundY, boardHoverY);
+  if (rt.jetpackTimer > 0) {
+    rt.playerY += (4.1 - rt.playerY) * (1 - Math.exp(-dt * 6));
+    rt.playerVelY = 0;
+  } else if (rt.activeBoardTimer > 0 && rt.playerY <= effectiveGround + 0.3) {
+    rt.playerY += (effectiveGround - rt.playerY) * (1 - Math.exp(-dt * 12));
+    rt.playerVelY = 0;
+  } else {
+    rt.playerVelY += GRAVITY * dt;
+    rt.playerY += rt.playerVelY * dt;
+    if (rt.playerY <= effectiveGround) {
+      const landed = rt.playerVelY < -6 && !rt.isSliding;
+      if (landed) {
+        spawnBurst(new THREE.Vector3(rt.playerX, effectiveGround + 0.08, 0.1), 0xc4efff, 8, 5.2);
+      }
+      rt.playerY = effectiveGround;
+      rt.playerVelY = 0;
+      if (landed && animCtx.isRigged && rt.activeBoardTimer <= 0) playAnim('run', 1.0, 0.12);
+      if (rt.jumpBuffer > 0) {
+        rt.jumpBuffer = 0;
+        doJump();
+      }
+    } else if (rt.jumpBuffer > 0) {
+      rt.jumpBuffer -= dt;
+    }
+  }
+
+  const playerH = rt.isSliding ? 0.78 : 1.6;
+  if (rt.jetpackTimer <= 0) {
+    const boardObj = rt.activeBoardTimer > 0 ? getActiveBoard() : null;
+    for (const o of obstacles) {
+      const d = o.userData;
+      if (d.type === 'ramp') {
+        const localZ = -o.position.z;
+        if (Math.abs(rt.playerX - o.position.x) < d.halfW + 0.14 && localZ < d.rampEndZ - 0.1 && localZ >= d.bodyEndZ) {
+          if (rt.playerY < d.height - 0.6) onHit(new THREE.Vector3(rt.playerX, rt.playerY + 0.8, 0), false);
+        }
+        continue;
+      }
+      if (Math.abs(rt.playerX - o.position.x) >= d.halfW + 0.14 || Math.abs(o.position.z) >= d.halfD + 0.22) {
+        if (
+          d.type === 'tram' &&
+          !d.nearMissed &&
+          Math.abs(o.position.z) < d.halfD &&
+          Math.abs(rt.playerX - o.position.x) < d.halfW + 1.15 &&
+          rt.playerY < d.height - 0.3
+        ) {
+          d.nearMissed = true;
+          rt.score += 65 * rt.multiplier;
+          rt.comboTimer = Math.max(rt.comboTimer, 2.2);
+          sfx.lane();
+          haptic(10);
+          spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 1.1, 0), 0x48e5ff, 6, 4.5);
+          onToast(`جاخالی خفن! +${65 * rt.multiplier} ⚡`);
+        }
+        continue;
+      }
+      if (d.type === 'low') {
+        if (rt.playerY < d.height - 0.18) {
+          if (boardObj && boardObj.id === 'volt') {
+            spawnBurst(o.position.clone().setY(0.8), 0x5cff9d, 16, 10);
+            o.position.z = 25;
+            haptic(20);
+            continue;
+          }
+          onHit(o.position.clone().setY(0.8), false);
+        }
+      } else if (d.type === 'high' && rt.playerY + playerH > d.minY + 0.08 && rt.playerY < d.maxY) {
+        onHit(o.position.clone().setY(1.6), false);
+      } else if (d.type === 'tram' && rt.playerY < d.height - 0.55) {
+        onHit(new THREE.Vector3(rt.playerX, rt.playerY + 0.8, 0), false);
+      }
+    }
+  }
+
+  return dx;
+}
