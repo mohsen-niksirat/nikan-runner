@@ -1,0 +1,14 @@
+{
+  "backgroundScreenshot": "docs/screenshots/after_play.png",
+  "titleFa": "نیکان ران",
+  "titleEn": "NIKAN RUN",
+  "taglineFa": "بدو، بپر، رد شو — روی مرورگر",
+  "badgeFa": "رایگان · بدون نصب",
+  "domain": "nikan.mohsen.loc.cc",
+  "accentPrimary": "#ff7e57",
+  "accentSecondary": "#48e5ff",
+  "gold": "#ffcc4d",
+  "bgDark": "#0b0e18",
+  "width": 1200,
+  "height": 630
+}

@@ -19,6 +19,8 @@ const ASSET_DIRS = ['src', 'assets', 'vendor', 'icons'];
 const TEXT_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.webmanifest', '.json']);
 const ALLOWED_EXTS = new Set([...TEXT_EXTS, '.glb', '.wasm', '.png', '.jpg', '.jpeg', '.webp']);
 
+const EXCLUDE_PRECACHE = (rel) => rel === 'assets/og-image.png' || rel.startsWith('icons/splash-');
+
 function walk(relDir, out) {
   const full = path.join(ROOT, relDir);
   if (!fs.existsSync(full)) return;
@@ -26,7 +28,7 @@ function walk(relDir, out) {
     const rel = path.posix.join(relDir.replace(/\\/g, '/'), entry.name);
     if (entry.isDirectory()) {
       walk(rel, out);
-    } else if (entry.isFile() && ALLOWED_EXTS.has(path.extname(entry.name).toLowerCase())) {
+    } else if (entry.isFile() && ALLOWED_EXTS.has(path.extname(entry.name).toLowerCase()) && !EXCLUDE_PRECACHE(rel)) {
       out.push(rel);
     }
   }
