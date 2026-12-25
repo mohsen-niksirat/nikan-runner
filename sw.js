@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-v33';
+const CACHE_VERSION = 'nikan-run-v34';
 
 const CORE_ASSETS = [
   './',

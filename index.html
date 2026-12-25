@@ -118,6 +118,7 @@
       <div class="menu-quick-tabs">
         <button id="btn-open-levels" class="tab-chip">🗺️ مراحل</button>
         <button id="btn-daily" class="tab-chip">📅 چالش روز</button>
+        <button id="btn-open-wheel" class="tab-chip">🎡 چرخ شانس</button>
         <button id="btn-open-shop" class="tab-chip">🛒 فروشگاه</button>
         <button id="btn-open-missions" class="tab-chip">🎯 ماموریت</button>
         <button id="btn-open-board" class="tab-chip">🏆 رکوردها</button>
@@ -188,6 +189,25 @@
       <div id="missions-list" class="shop-list"></div>
       <h3 class="shop-sec" style="margin-top:16px">دستاوردها</h3>
       <div id="achievements-list" class="shop-list"></div>
+    </div>
+  </section>
+
+  <!-- Daily Lucky Wheel Modal -->
+  <section id="wheel-overlay" class="overlay center-overlay hidden">
+    <div class="modal-card">
+      <div class="drawer-head">
+        <div>
+          <div class="modal-kicker">LUCKY WHEEL</div>
+          <h2>چرخ شانس روزانه</h2>
+        </div>
+        <button id="btn-close-wheel" class="icon-btn small" aria-label="بستن">✕</button>
+      </div>
+      <div class="wheel-wrap">
+        <div class="wheel-pointer">▼</div>
+        <div id="lucky-wheel" class="lucky-wheel"></div>
+      </div>
+      <p id="wheel-result" class="modal-desc" style="min-height:22px">روزی یک‌بار بچرخان و جایزه بگیر!</p>
+      <button id="btn-spin-wheel" class="btn-primary full" style="margin-top:12px">چرخاندن چرخ 🎡</button>
     </div>
   </section>
 

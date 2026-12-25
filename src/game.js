@@ -179,6 +179,7 @@ function loadSave() {
       claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
       charStats: parsed.charStats || {},
       dailyDoneDate: parsed.dailyDoneDate || '',
+      wheelDate: parsed.wheelDate || '',
     };
   } catch {
     return {
@@ -201,6 +202,7 @@ function loadSave() {
       claimedMissions: [],
       charStats: {},
       dailyDoneDate: '',
+      wheelDate: '',
     };
   }
 }
@@ -271,6 +273,7 @@ const menuOverlay = document.getElementById('menu-overlay');
 const levelsOverlay = document.getElementById('levels-overlay');
 const shopOverlay = document.getElementById('shop-overlay');
 const missionsOverlay = document.getElementById('missions-overlay');
+const wheelOverlay = document.getElementById('wheel-overlay');
 const leaderboardOverlay = document.getElementById('leaderboard-overlay');
 const charsOverlay = document.getElementById('chars-overlay');
 const pauseOverlay = document.getElementById('pause-overlay');
@@ -2527,6 +2530,7 @@ function startRun(mode = runMode) {
   levelsOverlay.classList.add('hidden');
   shopOverlay.classList.add('hidden');
   missionsOverlay.classList.add('hidden');
+  wheelOverlay.classList.add('hidden');
   leaderboardOverlay.classList.add('hidden');
   charsOverlay.classList.add('hidden');
   gameoverOverlay.classList.add('hidden');
@@ -3478,6 +3482,52 @@ document.getElementById('btn-open-missions').addEventListener('click', () => {
 });
 document.getElementById('btn-close-missions').addEventListener('click', () => missionsOverlay.classList.add('hidden'));
 
+const WHEEL_PRIZES = [
+  { label: '+100 خرس طلایی 🐻', coins: 100, boards: 0 },
+  { label: '+1 هاوربورد 🛹', coins: 0, boards: 1 },
+  { label: '+200 خرس طلایی 🐻', coins: 200, boards: 0 },
+  { label: '+2 هاوربورد 🛹', coins: 0, boards: 2 },
+  { label: '+300 خرس طلایی 🎉', coins: 300, boards: 0 },
+  { label: '+3 هاوربورد 🔥', coins: 0, boards: 3 },
+];
+let wheelSpinning = false;
+let wheelAngle = 0;
+
+document.getElementById('btn-open-wheel').addEventListener('click', () => {
+  const doneToday = save.wheelDate === getTodayKey();
+  document.getElementById('btn-spin-wheel').disabled = doneToday;
+  document.getElementById('btn-spin-wheel').textContent = doneToday ? 'فردا دوباره بیا ✓' : 'چرخاندن چرخ 🎡';
+  wheelOverlay.classList.remove('hidden');
+});
+document.getElementById('btn-close-wheel').addEventListener('click', () => wheelOverlay.classList.add('hidden'));
+document.getElementById('btn-spin-wheel').addEventListener('click', () => {
+  if (wheelSpinning || save.wheelDate === getTodayKey()) return;
+  sfx.unlock();
+  wheelSpinning = true;
+  const pickIdx = Math.floor(Math.random() * WHEEL_PRIZES.length);
+  const prize = WHEEL_PRIZES[pickIdx];
+  const sliceCenter = pickIdx * 60 + 30;
+  wheelAngle += 360 * 5 + (360 - sliceCenter);
+  document.getElementById('lucky-wheel').style.transform = `rotate(${wheelAngle}deg)`;
+  document.getElementById('btn-spin-wheel').disabled = true;
+  document.getElementById('wheel-result').textContent = 'در حال چرخش...';
+  setTimeout(() => {
+    wheelSpinning = false;
+    save.wheelDate = getTodayKey();
+    save.totalCoins += prize.coins;
+    save.boardStock += prize.boards;
+    boardsOwned = save.boardStock;
+    boardCountEl.textContent = boardsOwned;
+    persistSave();
+    syncMenuStats();
+    document.getElementById('wheel-result').textContent = `تبریک! برنده شدی: ${prize.label}`;
+    document.getElementById('btn-spin-wheel').textContent = 'فردا دوباره بیا ✓';
+    sfx.win();
+    haptic([20, 35, 20]);
+    showToast(prize.label);
+  }, 3250);
+});
+
 document.getElementById('btn-open-board').addEventListener('click', () => {
   renderLeaderboard();
   leaderboardOverlay.classList.remove('hidden');
@@ -3547,7 +3597,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (k === 'p') return enterPhotoMode();
   if (k === 'm') return cycleMusicTrack();
-  const anyModalOpen = [levelsOverlay, shopOverlay, missionsOverlay, leaderboardOverlay, charsOverlay, exitOverlay, settingsDrawer].some((el) => !el.classList.contains('hidden'));
+  const anyModalOpen = [levelsOverlay, shopOverlay, missionsOverlay, wheelOverlay, leaderboardOverlay, charsOverlay, exitOverlay, settingsDrawer].some((el) => !el.classList.contains('hidden'));
   if ((k === 'enter' || k === ' ') && !anyModalOpen && (state === 'menu' || state === 'gameover')) return startRun(runMode);
   if (state !== 'playing') return;
   if (k === 'a' || k === 'arrowleft') moveLane(-1);
@@ -3645,6 +3695,10 @@ window.addEventListener('popstate', () => {
   }
   if (!missionsOverlay.classList.contains('hidden')) {
     missionsOverlay.classList.add('hidden');
+    return pushGuardState();
+  }
+  if (!wheelOverlay.classList.contains('hidden')) {
+    wheelOverlay.classList.add('hidden');
     return pushGuardState();
   }
   if (!leaderboardOverlay.classList.contains('hidden')) {
