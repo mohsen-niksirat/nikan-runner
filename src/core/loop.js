@@ -21,9 +21,9 @@ import { sfx, MUSIC_ORDER, MUSIC_TRACKS } from '../systems/audio.js';
 import {
   canvas,
   renderer,
-  scene,
   camera,
   orbit,
+  postfx,
   chunks,
   skyTrails,
   finishArch,
@@ -749,7 +749,7 @@ function animate(now) {
     speedStreaks.mesh.visible = false;
   }
   updateDynamicResolution(dt);
-  renderer.render(scene, camera);
+  postfx.render();
 }
 
 export function startLoop() {
@@ -946,7 +946,7 @@ export function bindControlsAndEvents() {
   document.getElementById('btn-close-chars').addEventListener('click', () => dom.charsOverlay.classList.add('hidden'));
 
   document.getElementById('btn-snap').addEventListener('click', () => {
-    renderer.render(scene, camera);
+    postfx.render();
     const a = document.createElement('a');
     a.download = `nikan-run-${Date.now()}.png`;
     a.href = canvas.toDataURL('image/png');
@@ -1059,6 +1059,7 @@ export function bindControlsAndEvents() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    postfx.setSize(window.innerWidth, window.innerHeight);
   });
 }
 

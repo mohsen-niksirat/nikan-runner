@@ -12,6 +12,7 @@ import { save, getActiveBoard } from '../data/save.js';
 import { rt } from '../core/state.js';
 import { createSpeedStreaks, createNeonMaterial, patchWetRoadMaterial } from './shaders.js';
 import { ParticleSystem } from './particles.js';
+import { PostFXPipeline } from './postfx.js';
 
 export const canvas = document.getElementById('game-canvas');
 
@@ -40,6 +41,8 @@ scene.environmentIntensity = 0.55;
 
 export const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 340);
 camera.position.set(0, 3.8, 8.2);
+
+export const postfx = new PostFXPipeline(renderer, scene, camera);
 
 export const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true;
@@ -1039,6 +1042,7 @@ export function updateDynamicResolution(dt) {
       rt.drsPixelRatio = Math.max(MIN_PIXEL_RATIO, Number((rt.drsPixelRatio - 0.15).toFixed(2)));
       renderer.setPixelRatio(rt.drsPixelRatio);
       particles.setPixelRatio(rt.drsPixelRatio);
+      postfx.setSize(window.innerWidth, window.innerHeight);
       _drsLowStreak = 0;
     }
     if (fps < 36 && sunLight.castShadow) {
@@ -1054,6 +1058,7 @@ export function updateDynamicResolution(dt) {
         rt.drsPixelRatio = Math.min(MAX_PIXEL_RATIO, Number((rt.drsPixelRatio + 0.1).toFixed(2)));
         renderer.setPixelRatio(rt.drsPixelRatio);
         particles.setPixelRatio(rt.drsPixelRatio);
+        postfx.setSize(window.innerWidth, window.innerHeight);
       }
       _drsHighStreak = 0;
     }
