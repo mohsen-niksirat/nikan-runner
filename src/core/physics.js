@@ -9,13 +9,14 @@ import { rt } from './state.js';
 import { sfx } from '../systems/audio.js';
 import { animCtx, playAnim } from './animations.js';
 import {
-  scene,
   spawnBurst,
   hoverboardGroup,
   applyEquippedBoardStyle,
   ghostGroup,
 } from '../world/scene.js';
-import { obstacles } from '../systems/obstacles.js';
+import { obstacles, releaseObstacle } from '../systems/obstacles.js';
+
+const _vImpact = new THREE.Vector3();
 
 export function getProgressionSpeed(atDistance = rt.distance) {
   const maxSpd = rt.runMode === 'stage' ? rt.currentLevel.maxSpeed : 27.5;
@@ -83,7 +84,8 @@ export function activateBoard({ onToast, onBoardCount }) {
   onBoardCount(rt.boardsOwned);
   sfx.powerup();
   haptic([18, 30, 18]);
-  spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 0.4, 0), b.glowColor, 16, 8);
+  _vImpact.set(rt.playerX, rt.playerY + 0.4, 0);
+  spawnBurst(_vImpact, b.glowColor, 16, 8);
   if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.85, 0.14);
   onToast(`${b.name} فعال شد! 🛹`);
 }
@@ -169,7 +171,7 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
       }
     }
     if (o.position.z > 16) {
-      scene.remove(o);
+      releaseObstacle(o);
       obstacles.splice(i, 1);
     }
   }
@@ -188,7 +190,9 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
     if (rt.playerY <= effectiveGround) {
       const landed = rt.playerVelY < -6 && !rt.isSliding;
       if (landed) {
-        spawnBurst(new THREE.Vector3(rt.playerX, effectiveGround + 0.08, 0.1), 0xc4efff, 8, 5.2);
+        _vImpact.set(rt.playerX, effectiveGround + 0.08, 0.1);
+        spawnBurst(_vImpact, 0xc4efff, 8, 5.2);
+        sfx.land();
       }
       rt.playerY = effectiveGround;
       rt.playerVelY = 0;
@@ -210,7 +214,10 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
       if (d.type === 'ramp') {
         const localZ = -o.position.z;
         if (Math.abs(rt.playerX - o.position.x) < d.halfW + 0.14 && localZ < d.rampEndZ - 0.1 && localZ >= d.bodyEndZ) {
-          if (rt.playerY < d.height - 0.6) onHit(new THREE.Vector3(rt.playerX, rt.playerY + 0.8, 0), false);
+          if (rt.playerY < d.height - 0.6) {
+            _vImpact.set(rt.playerX, rt.playerY + 0.8, 0);
+            onHit(_vImpact, false);
+          }
         }
         continue;
       }
@@ -225,9 +232,10 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
           d.nearMissed = true;
           rt.score += 65 * rt.multiplier;
           rt.comboTimer = Math.max(rt.comboTimer, 2.2);
-          sfx.lane();
+          sfx.nearMiss();
           haptic(10);
-          spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 1.1, 0), 0x48e5ff, 6, 4.5);
+          _vImpact.set(rt.playerX, rt.playerY + 1.1, 0);
+          spawnBurst(_vImpact, 0x48e5ff, 6, 4.5);
           onToast(`جاخالی خفن! +${65 * rt.multiplier} ⚡`);
         }
         continue;
@@ -235,17 +243,21 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
       if (d.type === 'low') {
         if (rt.playerY < d.height - 0.18) {
           if (boardObj && boardObj.id === 'volt') {
-            spawnBurst(o.position.clone().setY(0.8), 0x5cff9d, 16, 10);
+            _vImpact.set(o.position.x, 0.8, o.position.z);
+            spawnBurst(_vImpact, 0x5cff9d, 16, 10);
             o.position.z = 25;
             haptic(20);
             continue;
           }
-          onHit(o.position.clone().setY(0.8), false);
+          _vImpact.set(o.position.x, 0.8, o.position.z);
+          onHit(_vImpact, false);
         }
       } else if (d.type === 'high' && rt.playerY + playerH > d.minY + 0.08 && rt.playerY < d.maxY) {
-        onHit(o.position.clone().setY(1.6), false);
+        _vImpact.set(o.position.x, 1.6, o.position.z);
+        onHit(_vImpact, false);
       } else if (d.type === 'tram' && rt.playerY < d.height - 0.55) {
-        onHit(new THREE.Vector3(rt.playerX, rt.playerY + 0.8, 0), false);
+        _vImpact.set(rt.playerX, rt.playerY + 0.8, 0);
+        onHit(_vImpact, false);
       }
     }
   }

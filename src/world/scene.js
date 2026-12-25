@@ -545,6 +545,10 @@ function buildChunk(idx) {
   road.receiveShadow = true;
   g.add(road);
 
+  const detailGroup = new THREE.Group();
+  g.add(detailGroup);
+  g.userData.detailGroup = detailGroup;
+
   for (const side of [-1, 1]) {
     const curb = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.48, CHUNK_LEN), mats.concrete);
     curb.position.set(side * (ROAD_WIDTH * 0.5 + 0.46), 0.22, 0);
@@ -570,23 +574,23 @@ function buildChunk(idx) {
     const lampZ = -CHUNK_LEN * 0.22;
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.1, 6.2, 8), mats.steel);
     pole.position.set(side * (ROAD_WIDTH * 0.5 + 1.05), 3.1, lampZ);
-    g.add(pole);
+    detailGroup.add(pole);
 
     const arm = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.1, 0.12), mats.steel);
     arm.position.set(side * (ROAD_WIDTH * 0.5 + 0.12), 6.12, lampZ);
-    g.add(arm);
+    detailGroup.add(arm);
 
     const fixture = new THREE.Mesh(
       new THREE.BoxGeometry(0.7, 0.07, 0.22),
       side < 0 ? mats.neonA : mats.neonB
     );
     fixture.position.set(side * (ROAD_WIDTH * 0.5 - 0.55), 6.06, lampZ);
-    g.add(fixture);
+    detailGroup.add(fixture);
 
     const halo = new THREE.Sprite(mats.lampGlow);
     halo.position.set(side * (ROAD_WIDTH * 0.5 - 0.55), 5.85, lampZ);
     halo.scale.set(4.2, 4.2, 1);
-    g.add(halo);
+    detailGroup.add(halo);
 
     const pool = new THREE.Mesh(
       new THREE.PlaneGeometry(3.8, 12.5),
@@ -594,11 +598,11 @@ function buildChunk(idx) {
     );
     pool.rotation.x = -Math.PI / 2;
     pool.position.set(side * (ROAD_WIDTH * 0.5 - 1.55), 0.02, lampZ);
-    g.add(pool);
+    detailGroup.add(pool);
 
     if (idx % 2 === 0 || side > 0) {
       const slot = buildTree(side * (ROAD_WIDTH * 0.5 + 3.2), CHUNK_LEN * 0.18);
-      g.add(slot);
+      detailGroup.add(slot);
       treeSlots.push(slot);
     }
 
@@ -894,5 +898,93 @@ export function updateMood(dt, onZoneChange) {
   if (rt.lastZone !== target.name) {
     rt.lastZone = target.name;
     if (onZoneChange) onZoneChange(target.name, '#' + target.neonA.toString(16).padStart(6, '0'));
+  }
+}
+
+/* ---------- Mobile Perf: Simple LOD, Manual Frustum Culling & DRS ---------- */
+const _projScreenMatrix = new THREE.Matrix4();
+const _frustum = new THREE.Frustum();
+const _cullSphere = new THREE.Sphere();
+
+export function applyChunkLOD(isOrbitMode) {
+  for (const ch of chunks) {
+    const z = ch.position.z;
+    if (isOrbitMode) {
+      ch.visible = true;
+      if (ch.userData.detailGroup) ch.userData.detailGroup.visible = Math.abs(z) < 120;
+    } else {
+      ch.visible = z < 45 && z > -210;
+      if (ch.userData.detailGroup) ch.userData.detailGroup.visible = z > -125 && z < 32;
+    }
+  }
+}
+
+export function prepareFrustum() {
+  camera.updateMatrixWorld();
+  _projScreenMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _frustum.setFromProjectionMatrix(_projScreenMatrix);
+}
+
+export function cullEntities(list) {
+  for (let i = 0; i < list.length; i++) {
+    const obj = list[i];
+    const z = obj.position.z;
+    if (z < -120 || z > 16) {
+      obj.visible = false;
+      continue;
+    }
+    const r = obj.userData.cullRadius || 2.5;
+    _cullSphere.center.copy(obj.position);
+    _cullSphere.center.y += Math.min(1.5, r * 0.35);
+    _cullSphere.radius = r;
+    obj.visible = _frustum.intersectsSphere(_cullSphere);
+  }
+}
+
+const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 1.5);
+const MIN_PIXEL_RATIO = 0.75;
+rt.drsPixelRatio = MAX_PIXEL_RATIO;
+let _drsFrames = 0;
+let _drsAccum = 0;
+let _drsLowStreak = 0;
+let _drsHighStreak = 0;
+
+export function updateDynamicResolution(dt) {
+  if (dt <= 0 || dt >= 0.049) return; // skip background-tab stalls
+  _drsFrames += 1;
+  _drsAccum += dt;
+  if (_drsAccum < 0.75) return;
+
+  const fps = _drsFrames / _drsAccum;
+  rt.avgFps = Math.round(fps);
+  _drsFrames = 0;
+  _drsAccum = 0;
+
+  if (fps < 48) {
+    _drsLowStreak += 1;
+    _drsHighStreak = 0;
+    if (_drsLowStreak >= 2 && rt.drsPixelRatio > MIN_PIXEL_RATIO) {
+      rt.drsPixelRatio = Math.max(MIN_PIXEL_RATIO, Number((rt.drsPixelRatio - 0.15).toFixed(2)));
+      renderer.setPixelRatio(rt.drsPixelRatio);
+      _drsLowStreak = 0;
+    }
+    if (fps < 36 && sunLight.castShadow) {
+      sunLight.castShadow = false;
+    }
+  } else if (fps > 56) {
+    _drsHighStreak += 1;
+    _drsLowStreak = 0;
+    if (_drsHighStreak >= 4) {
+      if (!sunLight.castShadow) {
+        sunLight.castShadow = true;
+      } else if (rt.drsPixelRatio < MAX_PIXEL_RATIO) {
+        rt.drsPixelRatio = Math.min(MAX_PIXEL_RATIO, Number((rt.drsPixelRatio + 0.1).toFixed(2)));
+        renderer.setPixelRatio(rt.drsPixelRatio);
+      }
+      _drsHighStreak = 0;
+    }
+  } else {
+    _drsLowStreak = 0;
+    _drsHighStreak = 0;
   }
 }

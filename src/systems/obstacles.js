@@ -1,5 +1,5 @@
 /* =========================================================================
-   NIKAN RUN — Obstacles, Blender/Synty Prop Templates & Pattern Spawner
+   NIKAN RUN — Pooled Obstacles, Blender/Synty Templates & Pattern Spawner
    ========================================================================= */
 
 import * as THREE from 'three';
@@ -9,14 +9,36 @@ import { rt } from '../core/state.js';
 
 export const obstacles = [];
 
+const obstaclePools = {
+  low: [],
+  high: [],
+  tram: [],
+  jeep: [],
+  ramp: [],
+};
+
 let propTramTemplate = null;
 let propBarrierTemplate = null;
 let propTeddyTemplate = null;
 let propJeepTemplate = null;
 let propTreeTemplate = null;
+let teddyTemplateVersion = 0;
 
 export function getPropTeddyTemplate() {
   return propTeddyTemplate;
+}
+
+export function getTeddyTemplateVersion() {
+  return teddyTemplateVersion;
+}
+
+function flushPool(poolKey) {
+  const pool = obstaclePools[poolKey];
+  if (!pool) return;
+  for (const obj of pool) {
+    scene.remove(obj);
+  }
+  pool.length = 0;
 }
 
 export function loadProps() {
@@ -28,6 +50,7 @@ export function loadProps() {
     const box = new THREE.Box3().setFromObject(model);
     model.position.y -= box.min.y;
     propTramTemplate = model;
+    flushPool('tram');
   });
 
   sharedLoader.load('./assets/prop_barrier.glb', (gltf) => {
@@ -38,6 +61,7 @@ export function loadProps() {
     const box = new THREE.Box3().setFromObject(model);
     model.position.y -= box.min.y;
     propBarrierTemplate = model;
+    flushPool('low');
   });
 
   sharedLoader.load('./assets/prop_teddy_coin.glb', (gltf) => {
@@ -47,6 +71,7 @@ export function loadProps() {
     box.getCenter(center);
     model.position.sub(center);
     propTeddyTemplate = model;
+    teddyTemplateVersion += 1;
   });
 
   sharedLoader.load('./assets/prop_jeep.glb', (gltf) => {
@@ -64,6 +89,7 @@ export function loadProps() {
     model.position.z -= c.z;
     model.position.y -= g.min.y;
     propJeepTemplate = model;
+    flushPool('jeep');
   });
 
   sharedLoader.load('./assets/prop_tree.glb', (gltf) => {
@@ -91,7 +117,7 @@ export function loadProps() {
   });
 }
 
-export function makeLowBarrier() {
+function buildLowBarrierMesh() {
   const g = new THREE.Group();
   if (propBarrierTemplate) {
     g.add(propBarrierTemplate.clone(true));
@@ -101,7 +127,7 @@ export function makeLowBarrier() {
       halo.scale.set(0.95, 0.95, 1);
       g.add(halo);
     }
-    g.userData = { type: 'low', halfW: 0.98, height: 0.98, halfD: 0.28 };
+    g.userData = { type: 'low', poolKey: 'low', halfW: 0.98, height: 0.98, halfD: 0.28, cullRadius: 1.8 };
     return g;
   }
   for (const sx of [-0.9, 0.9]) {
@@ -124,11 +150,11 @@ export function makeLowBarrier() {
   const lowBar = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.14, 0.14), mats.steel);
   lowBar.position.y = 0.28;
   g.add(lowBar);
-  g.userData = { type: 'low', halfW: 0.98, height: 0.98, halfD: 0.28 };
+  g.userData = { type: 'low', poolKey: 'low', halfW: 0.98, height: 0.98, halfD: 0.28, cullRadius: 1.8 };
   return g;
 }
 
-export function makeOverheadGate() {
+function buildOverheadGateMesh() {
   const g = new THREE.Group();
   for (const s of [-1, 1]) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.9, 0.28), mats.steel);
@@ -146,21 +172,23 @@ export function makeOverheadGate() {
   const glow = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.12, 0.42), mats.neonB);
   glow.position.y = 1.54;
   g.add(glow);
-  g.userData = { type: 'high', halfW: 1.02, minY: 1.46, maxY: 2.75, halfD: 0.28 };
+  g.userData = { type: 'high', poolKey: 'high', halfW: 1.02, minY: 1.46, maxY: 2.75, halfD: 0.28, cullRadius: 2.4 };
   return g;
 }
 
-export function makeCyberTram() {
+function buildJeepMesh() {
   const g = new THREE.Group();
-  if (propJeepTemplate && Math.random() < 0.30) {
-    g.add(propJeepTemplate.clone(true));
-    const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.2), mats.headlightPool);
-    beam.rotation.x = -Math.PI / 2;
-    beam.position.set(0, 0.03, 4.4);
-    g.add(beam);
-    g.userData = { type: 'tram', halfW: 1.04, height: 2.08, halfD: 2.35 };
-    return g;
-  }
+  g.add(propJeepTemplate.clone(true));
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.2), mats.headlightPool);
+  beam.rotation.x = -Math.PI / 2;
+  beam.position.set(0, 0.03, 4.4);
+  g.add(beam);
+  g.userData = { type: 'tram', poolKey: 'jeep', halfW: 1.04, height: 2.08, halfD: 2.35, cullRadius: 4.5 };
+  return g;
+}
+
+function buildCyberTramMesh() {
+  const g = new THREE.Group();
   if (propTramTemplate) {
     g.add(propTramTemplate.clone(true));
     const len = 8.8;
@@ -174,7 +202,7 @@ export function makeCyberTram() {
     beam.rotation.x = -Math.PI / 2;
     beam.position.set(0, 0.03, len * 0.5 + 3.2);
     g.add(beam);
-    g.userData = { type: 'tram', halfW: 1.06, height: 2.68, halfD: len * 0.5 + 0.15 };
+    g.userData = { type: 'tram', poolKey: 'tram', halfW: 1.06, height: 2.68, halfD: len * 0.5 + 0.15, cullRadius: 6.2 };
     return g;
   }
   const len = 8.8;
@@ -225,11 +253,11 @@ export function makeCyberTram() {
   beam.position.set(0, 0.03, len * 0.5 + 3.2);
   g.add(beam);
 
-  g.userData = { type: 'tram', halfW: 1.06, height: h + 0.14, halfD: len * 0.5 + 0.15 };
+  g.userData = { type: 'tram', poolKey: 'tram', halfW: 1.06, height: h + 0.14, halfD: len * 0.5 + 0.15, cullRadius: 6.2 };
   return g;
 }
 
-export function makeRampTram() {
+function buildRampTramMesh() {
   const g = new THREE.Group();
   const len = 7.4;
   const h = 2.4;
@@ -281,8 +309,62 @@ export function makeRampTram() {
   chev.rotation.x = slopeAng;
   g.add(chev);
 
-  g.userData = { type: 'ramp', halfW: 1.04, height: h, halfD: 6.2, rampStartZ, rampEndZ, bodyEndZ };
+  g.userData = {
+    type: 'ramp',
+    poolKey: 'ramp',
+    halfW: 1.04,
+    height: h,
+    halfD: 6.2,
+    rampStartZ,
+    rampEndZ,
+    bodyEndZ,
+    cullRadius: 7.4,
+  };
   return g;
+}
+
+function acquireObstacle(poolKey, builder) {
+  const pool = obstaclePools[poolKey];
+  let obj = pool.pop();
+  if (!obj) {
+    obj = builder();
+    scene.add(obj);
+  }
+  obj.visible = true;
+  obj.userData.oncomingSpeed = 0;
+  obj.userData.nearMissed = false;
+  return obj;
+}
+
+export function releaseObstacle(obj) {
+  obj.visible = false;
+  obj.userData.oncomingSpeed = 0;
+  obj.userData.nearMissed = false;
+  const key = obj.userData.poolKey;
+  if (key && obstaclePools[key]) {
+    obstaclePools[key].push(obj);
+  } else {
+    scene.remove(obj);
+  }
+}
+
+export function makeLowBarrier() {
+  return acquireObstacle('low', buildLowBarrierMesh);
+}
+
+export function makeOverheadGate() {
+  return acquireObstacle('high', buildOverheadGateMesh);
+}
+
+export function makeCyberTram() {
+  if (propJeepTemplate && Math.random() < 0.30) {
+    return acquireObstacle('jeep', buildJeepMesh);
+  }
+  return acquireObstacle('tram', buildCyberTramMesh);
+}
+
+export function makeRampTram() {
+  return acquireObstacle('ramp', buildRampTramMesh);
 }
 
 export function spawnPattern(z, { spawnCoinLine, spawnPowerup }) {
@@ -296,7 +378,6 @@ export function spawnPattern(z, { spawnCoinLine, spawnPowerup }) {
       else {
         const b = makeLowBarrier();
         b.position.set(LANES[l], 0, z);
-        scene.add(b);
         obstacles.push(b);
         if (Math.random() > 0.35) spawnCoinLine(l, z, 5, 2.0, true, 0.95);
       }
@@ -309,7 +390,6 @@ export function spawnPattern(z, { spawnCoinLine, spawnPowerup }) {
       else {
         const gate = makeOverheadGate();
         gate.position.set(LANES[l], 0, z);
-        scene.add(gate);
         obstacles.push(gate);
         spawnCoinLine(l, z + 2, 3, 2.1, false, 0.6);
       }
@@ -327,7 +407,6 @@ export function spawnPattern(z, { spawnCoinLine, spawnPowerup }) {
         tram.userData.oncomingSpeed = 5.5 + Math.random() * 3.0;
         tram.position.z = z - 10;
       }
-      scene.add(tram);
       obstacles.push(tram);
     }
     const open = shuffled[blockedCount];
@@ -337,18 +416,18 @@ export function spawnPattern(z, { spawnCoinLine, spawnPowerup }) {
   }
   const rtRamp = makeRampTram();
   rtRamp.position.set(LANES[freeLane], 0, z);
-  scene.add(rtRamp);
   obstacles.push(rtRamp);
   spawnCoinLine(freeLane, z - 0.2, 5, 1.65, false, 3.3);
   const sideLane = (freeLane + 1) % 3;
   const b = makeLowBarrier();
   b.position.set(LANES[sideLane], 0, z);
-  scene.add(b);
   obstacles.push(b);
   return 26;
 }
 
 export function clearObstacles() {
-  obstacles.forEach((o) => scene.remove(o));
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    releaseObstacle(obstacles[i]);
+  }
   obstacles.length = 0;
 }

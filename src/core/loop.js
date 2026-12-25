@@ -41,6 +41,10 @@ import {
   ghostGroup,
   playerSpot,
   updateMood,
+  applyChunkLOD,
+  prepareFrustum,
+  cullEntities,
+  updateDynamicResolution,
 } from '../world/scene.js';
 import { animCtx, playAnim, loadCharacter, ensureFamilyRival } from './animations.js';
 import {
@@ -54,7 +58,7 @@ import {
   hideChaser,
 } from '../systems/chaser.js';
 import { obstacles, spawnPattern, clearObstacles } from '../systems/obstacles.js';
-import { spawnCoin, spawnCoinLine, spawnPowerup, updateCollectibles, clearCollectibles } from '../systems/collectibles.js';
+import { coins, powerups, spawnCoin, spawnCoinLine, spawnPowerup, updateCollectibles, clearCollectibles } from '../systems/collectibles.js';
 import {
   getProgressionSpeed,
   moveLane,
@@ -80,6 +84,8 @@ import {
   setBoardCount,
   anyModalOpen,
 } from '../ui/overlays.js';
+
+const _vFx = new THREE.Vector3();
 
 function clearEntities() {
   clearObstacles();
@@ -247,8 +253,9 @@ export function triggerHit(impactPos, fatal = false) {
     rt.shakeTimer = 0.32;
     dom.hitFlash.classList.add('active');
     setTimeout(() => dom.hitFlash.classList.remove('active'), 200);
-    spawnBurst(impactPos || new THREE.Vector3(rt.playerX, rt.playerY + 0.8, 0), 0xff4f6d, 14, 8);
-    sfx.boardBreak();
+    _vFx.set(rt.playerX, rt.playerY + 0.8, 0);
+    spawnBurst(impactPos || _vFx, 0xff4f6d, 14, 8);
+    sfx.stumble();
     showToast('سرعتت کم شد! سریع فرار کن ⚔️');
     return;
   }
@@ -464,7 +471,8 @@ function animate(now) {
       rt.runCoins += 1;
       save.stats.totalCollected = (save.stats.totalCollected || 0) + 1;
       sfx.coin(2);
-      spawnBurst(new THREE.Vector3(rt.playerX + 0.85, rt.playerY + 2.0, 0.1), 0xffd15c, 6, 4.0);
+      _vFx.set(rt.playerX + 0.85, rt.playerY + 2.0, 0.1);
+      spawnBurst(_vFx, 0xffd15c, 6, 4.0);
       showToast('خرس پرنده یک سکه هدیه داد! 🧸');
     }
 
@@ -484,7 +492,8 @@ function animate(now) {
     if (rt.playerY <= rt.groundY + 0.08 && !rt.isSliding && rt.groundY === 0) {
       rt.footSplashTimer -= dt;
       if (rt.footSplashTimer <= 0) {
-        spawnBurst(new THREE.Vector3(rt.playerX + (Math.random() - 0.5) * 0.28, 0.08, 0.2), 0xa8e4ff, 2, 2.4);
+        _vFx.set(rt.playerX + (Math.random() - 0.5) * 0.28, 0.08, 0.2);
+        spawnBurst(_vFx, 0xa8e4ff, 2, 2.4);
         rt.footSplashTimer = 0.24;
       }
     }
@@ -521,7 +530,8 @@ function animate(now) {
       rt.jetpackCoinTimer -= dt;
       if (rt.jetpackCoinTimer <= 0) {
         spawnCoin(rt.laneIdx, -42, 4.45);
-        spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 0.25, 0.3), 0xffa838, 3, 4.2);
+        _vFx.set(rt.playerX, rt.playerY + 0.25, 0.3);
+        spawnBurst(_vFx, 0xffa838, 3, 4.2);
         rt.jetpackCoinTimer = 0.19;
       }
       if (rt.jetpackTimer <= 0) {
@@ -589,7 +599,8 @@ function animate(now) {
     rt.celebrateConfettiTimer -= dt;
     if (rt.celebrateConfettiTimer <= 0) {
       const col = [0xffd15c, 0x48e5ff, 0xff7e57, 0x5cff9d][Math.floor(Math.random() * 4)];
-      spawnBurst(new THREE.Vector3(rt.playerX + (Math.random() - 0.5) * 2.2, 2.6, (Math.random() - 0.5) * 1.2), col, 10, 7);
+      _vFx.set(rt.playerX + (Math.random() - 0.5) * 2.2, 2.6, (Math.random() - 0.5) * 1.2);
+      spawnBurst(_vFx, col, 10, 7);
       rt.celebrateConfettiTimer = 0.55;
     }
 
@@ -696,6 +707,14 @@ function animate(now) {
     }
   }
 
+  applyChunkLOD(rt.state === 'menu' || rt.state === 'photo');
+  if (rt.state === 'playing') {
+    prepareFrustum();
+    cullEntities(obstacles);
+    cullEntities(coins);
+    cullEntities(powerups);
+  }
+  updateDynamicResolution(dt);
   renderer.render(scene, camera);
 }
 
@@ -790,6 +809,10 @@ export function bindControlsAndEvents() {
     showToast('شروع سریع جت‌پکی! 🚀');
   });
 
+  document.querySelectorAll('.tab-chip').forEach((btn) => {
+    btn.addEventListener('click', () => { sfx.unlock(); sfx.uiClick(); });
+  });
+
   document.getElementById('btn-open-levels').addEventListener('click', () => {
     renderLevelsGrid(() => startRun('stage'));
     dom.levelsOverlay.classList.remove('hidden');
@@ -839,6 +862,7 @@ export function bindControlsAndEvents() {
     document.getElementById('lucky-wheel').style.transform = `rotate(${rt.wheelAngle}deg)`;
     document.getElementById('btn-spin-wheel').disabled = true;
     document.getElementById('wheel-result').textContent = 'در حال چرخش...';
+    sfx.wheelTick();
     setTimeout(() => {
       rt.wheelSpinning = false;
       save.wheelDate = getTodayKey();

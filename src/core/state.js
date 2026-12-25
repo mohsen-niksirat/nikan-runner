@@ -66,4 +66,6 @@ export const rt = {
   lastZone: '',
   wheelSpinning: false,
   wheelAngle: 0,
+  avgFps: 60,
+  drsPixelRatio: 1,
 };

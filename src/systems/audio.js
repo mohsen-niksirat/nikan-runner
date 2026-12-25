@@ -158,6 +158,28 @@ export class SoundFX {
     this.tone(92, 34, 0.42, 'sine', 0.08);
   }
 
+  nearMiss() {
+    this.tone(520, 980, 0.11, 'sine', 0.055);
+    this.tone(780, 1240, 0.09, 'triangle', 0.032, 0.03);
+  }
+
+  stumble() {
+    this.tone(185, 92, 0.16, 'triangle', 0.09);
+    this.tone(130, 62, 0.22, 'sine', 0.075, 0.04);
+  }
+
+  land() {
+    this.tone(140, 68, 0.08, 'sine', 0.045);
+  }
+
+  uiClick() {
+    this.tone(620, 740, 0.04, 'sine', 0.025);
+  }
+
+  wheelTick() {
+    this.tone(880, 620, 0.03, 'triangle', 0.028);
+  }
+
   updateMusic(dt, active) {
     if (!this.ctx || !this.musicBus || this.trackId === 'off' || !active) {
       if (this.musicBus && this.ctx) {

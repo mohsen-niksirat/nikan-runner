@@ -1,5 +1,5 @@
 /* =========================================================================
-   NIKAN RUN — Teddy Coins, Power-Ups & Mystery Box Spawner/Updater
+   NIKAN RUN — Pooled Teddy Coins, Power-Ups & Mystery Boxes (Zero Hot-Loop GC)
    ========================================================================= */
 
 import * as THREE from 'three';
@@ -8,11 +8,15 @@ import { scene, mats, mysteryBoxMat, getPowerupMats, spawnBurst } from '../world
 import { save, persistSave, getActiveChar, getActiveBoard, haptic } from '../data/save.js';
 import { rt } from '../core/state.js';
 import { sfx } from './audio.js';
-import { getPropTeddyTemplate } from './obstacles.js';
+import { getPropTeddyTemplate, getTeddyTemplateVersion } from './obstacles.js';
 import { getProgressionSpeed } from '../core/physics.js';
 
 export const coins = [];
 export const powerups = [];
+
+const coinPool = [];
+const powerupPools = new Map();
+let pooledCoinTemplateVersion = -1;
 
 const teddyTemplate = (() => {
   const g = new THREE.Group();
@@ -28,14 +32,48 @@ const teddyTemplate = (() => {
   return g;
 })();
 
+const POWERUP_TYPES = [
+  { id: 'magnet', color: 0xff5e7e, label: 'آهنربا' },
+  { id: 'sneakers', color: 0x73ffd8, label: 'پرش بلند' },
+  { id: 'board', color: 0x48e5ff, label: 'هاوربورد' },
+  { id: 'jetpack', color: 0xffb347, label: 'جت‌پک 🚀' },
+  { id: 'mystery', color: 0xc28cff, label: 'جعبه شانس 🎁' },
+];
+
+function syncCoinPoolTemplate() {
+  const ver = getTeddyTemplateVersion();
+  if (ver !== pooledCoinTemplateVersion) {
+    pooledCoinTemplateVersion = ver;
+    for (const c of coinPool) scene.remove(c);
+    coinPool.length = 0;
+  }
+}
+
+export function releaseCoin(c) {
+  c.visible = false;
+  if (c.userData.templateVer === pooledCoinTemplateVersion) {
+    coinPool.push(c);
+  } else {
+    scene.remove(c);
+  }
+}
+
 export function spawnCoin(lane, z, y = 1.02) {
-  const c = (getPropTeddyTemplate() || teddyTemplate).clone(true);
+  syncCoinPoolTemplate();
+  let c = coinPool.pop();
+  if (!c) {
+    c = (getPropTeddyTemplate() || teddyTemplate).clone(true);
+    const halo = new THREE.Sprite(mats.coinGlow);
+    halo.scale.set(1.25, 1.25, 1);
+    c.add(halo);
+    c.userData = { baseY: y, phase: 0, cullRadius: 0.9, templateVer: pooledCoinTemplateVersion };
+    scene.add(c);
+  }
+  c.visible = true;
   c.position.set(LANES[lane], y, z);
-  const halo = new THREE.Sprite(mats.coinGlow);
-  halo.scale.set(1.25, 1.25, 1);
-  c.add(halo);
-  c.userData = { baseY: y, phase: z * 0.3 };
-  scene.add(c);
+  c.rotation.y = 0;
+  c.userData.baseY = y;
+  c.userData.phase = z * 0.3;
   coins.push(c);
 }
 
@@ -63,42 +101,51 @@ export function spawnCoinLine(lane, startZ, count, spacing = 2.0, arc = false, b
   }
 }
 
+function releasePowerup(p) {
+  p.visible = false;
+  const id = p.userData.id;
+  if (!powerupPools.has(id)) powerupPools.set(id, []);
+  powerupPools.get(id).push(p);
+}
+
 export function spawnPowerup(lane, z) {
-  const types = [
-    { id: 'magnet', color: 0xff5e7e, label: 'آهنربا' },
-    { id: 'sneakers', color: 0x73ffd8, label: 'پرش بلند' },
-    { id: 'board', color: 0x48e5ff, label: 'هاوربورد' },
-    { id: 'jetpack', color: 0xffb347, label: 'جت‌پک 🚀' },
-    { id: 'mystery', color: 0xc28cff, label: 'جعبه شانس 🎁' },
-  ];
-  const pick = types[Math.floor(Math.random() * types.length)];
-  const g = new THREE.Group();
-  if (pick.id === 'mystery') {
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.76, 0.76), mysteryBoxMat));
-    g.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 0.8), mats.gold));
-  } else {
-    const pm = getPowerupMats(pick.color);
-    g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), pm.core));
-    g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 8, 22), pm.ring));
+  const pick = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
+  const pool = powerupPools.get(pick.id);
+  let g = pool ? pool.pop() : null;
+  if (!g) {
+    g = new THREE.Group();
+    if (pick.id === 'mystery') {
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.76, 0.76), mysteryBoxMat));
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.14, 0.8), mats.gold));
+    } else {
+      const pm = getPowerupMats(pick.color);
+      g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), pm.core));
+      g.add(new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.05, 8, 22), pm.ring));
+    }
+    g.userData = { ...pick, baseY: 1.25, cullRadius: 1.0 };
+    scene.add(g);
   }
+  g.visible = true;
   g.position.set(LANES[lane], 1.25, z);
-  g.userData = { ...pick, baseY: 1.25 };
-  scene.add(g);
+  g.rotation.y = 0;
   powerups.push(g);
 }
 
 export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
   const chPerk = getActiveChar().perk;
+  const pullActive = rt.magnetTimer > 0 || (rt.activeBoardTimer > 0 && getActiveBoard().id === 'cyber');
+  const pullRangeZ = chPerk === 'magnet_bonus' ? -15 : -11;
+  const pullLerp = 1 - Math.exp(-dt * (chPerk === 'magnet_bonus' ? 18 : 14));
+  const pullLerpY = 1 - Math.exp(-dt * 14);
+
   for (let i = coins.length - 1; i >= 0; i--) {
     const c = coins[i];
     c.position.z += rt.speed * dt;
     c.rotation.y += 3.2 * dt;
     c.position.y = c.userData.baseY + Math.sin(now * 0.004 + c.userData.phase) * 0.12;
-    const pullActive = rt.magnetTimer > 0 || (rt.activeBoardTimer > 0 && getActiveBoard().id === 'cyber');
-    const pullRangeZ = chPerk === 'magnet_bonus' ? -15 : -11;
     if (pullActive && c.position.z > pullRangeZ && c.position.z < 3) {
-      c.position.x += (rt.playerX - c.position.x) * (1 - Math.exp(-dt * (chPerk === 'magnet_bonus' ? 18 : 14)));
-      c.position.y += (rt.playerY + 0.9 - c.position.y) * (1 - Math.exp(-dt * 14));
+      c.position.x += (rt.playerX - c.position.x) * pullLerp;
+      c.position.y += (rt.playerY + 0.9 - c.position.y) * pullLerpY;
     }
     const hitX = Math.abs(c.position.x - rt.playerX) < 0.72;
     const hitZ = Math.abs(c.position.z) < 0.82;
@@ -112,11 +159,14 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
       sfx.coin(rt.multiplier);
       haptic(8);
       spawnBurst(c.position, 0xffd15c, 7, 5);
-      scene.remove(c);
+      releaseCoin(c);
       coins.splice(i, 1);
       continue;
     }
-    if (c.position.z > 10) { scene.remove(c); coins.splice(i, 1); }
+    if (c.position.z > 10) {
+      releaseCoin(c);
+      coins.splice(i, 1);
+    }
   }
 
   for (let i = powerups.length - 1; i >= 0; i--) {
@@ -160,16 +210,20 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
       haptic([14, 24, 14]);
       spawnBurst(p.position, p.userData.color, 14, 7);
       if (id !== 'mystery') onToast(`${p.userData.label} گرفتی!`);
-      scene.remove(p);
+      releasePowerup(p);
       powerups.splice(i, 1);
       continue;
     }
-    if (p.position.z > 10) { scene.remove(p); powerups.splice(i, 1); }
+    if (p.position.z > 10) {
+      releasePowerup(p);
+      powerups.splice(i, 1);
+    }
   }
 }
 
 export function clearCollectibles() {
-  [...coins, ...powerups].forEach((o) => scene.remove(o));
+  for (let i = coins.length - 1; i >= 0; i--) releaseCoin(coins[i]);
   coins.length = 0;
+  for (let i = powerups.length - 1; i >= 0; i--) releasePowerup(powerups[i]);
   powerups.length = 0;
 }

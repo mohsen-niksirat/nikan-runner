@@ -229,7 +229,10 @@ function mountCachedCharacter(activeChar, entry, isSwap, token) {
 
   uiHooks.onLoadingBar('100%');
   if (!isSwap) setTimeout(() => uiHooks.onLoadingDone(), 180);
-  else uiHooks.onToast(`${activeChar.name} ✓`);
+  else {
+    uiHooks.onToast(`${activeChar.name} ✓`);
+    schedulePrefetch(activeChar.id);
+  }
 }
 
 export function loadCharacter(isSwap = false) {
@@ -272,7 +275,7 @@ export function loadCharacter(isSwap = false) {
       mountCachedCharacter(activeChar, entry, isSwap, token);
 
       if (!isSwap) {
-        setTimeout(() => prefetchNextCharacter(activeChar.id), 1600);
+        schedulePrefetch(activeChar.id);
       }
     },
     (xhr) => {
@@ -288,12 +291,27 @@ export function loadCharacter(isSwap = false) {
   );
 }
 
+function schedulePrefetch(currentId) {
+  const run = () => prefetchNextCharacter(currentId);
+  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(run, { timeout: 1400 });
+  } else {
+    setTimeout(run, 900);
+  }
+}
+
 export function prefetchNextCharacter(excludeId) {
-  const queue = CHARACTER_ROSTER.filter(
-    (c) => c.unlockedByDefault && c.id !== excludeId && !animCtx.characterCache.has(c.id)
-  );
-  if (queue.length === 0) return;
-  const ch = queue[0];
+  const unlocked = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault && c.modelRun);
+  const curIdx = Math.max(0, unlocked.findIndex((c) => c.id === excludeId));
+  // Prioritize immediate next and previous carousel characters so arrows never freeze!
+  const ordered = [];
+  for (let step = 1; step < unlocked.length; step++) {
+    ordered.push(unlocked[(curIdx + step) % unlocked.length]);
+    const prev = unlocked[(curIdx - step + unlocked.length) % unlocked.length];
+    if (!ordered.includes(prev)) ordered.push(prev);
+  }
+  const ch = ordered.find((c) => c.id !== excludeId && !animCtx.characterCache.has(c.id));
+  if (!ch) return;
   sharedLoader.load(ch.modelRun, (gltf) => {
     if (animCtx.characterCache.has(ch.id)) return;
     const model = gltf.scene;
@@ -308,7 +326,7 @@ export function prefetchNextCharacter(excludeId) {
         }
       });
     }
-    setTimeout(() => prefetchNextCharacter(excludeId), 1200);
+    setTimeout(() => prefetchNextCharacter(excludeId), 1000);
   });
 }
 
