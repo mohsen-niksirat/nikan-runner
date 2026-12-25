@@ -995,6 +995,7 @@ function getPowerupMats(color) {
 
 /* ---------- Rich Realistic City Chunks (SHUTO × git.gp) ---------- */
 const chunks = [];
+const treeSlots = []; // Upgrade existing marshmallow trees live once prop_tree.glb finishes loading!
 const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
@@ -1777,7 +1778,6 @@ let propBarrierTemplate = null;
 let propTeddyTemplate = null;
 let propJeepTemplate = null;
 let propTreeTemplate = null;
-const treeSlots = []; // Upgrade existing marshmallow trees live once prop_tree.glb finishes loading!
 
 function loadProps() {
   sharedLoader.load('./assets/prop_tram.glb', (gltf) => {
@@ -1845,6 +1845,7 @@ function loadProps() {
     propTreeTemplate = model;
     treeSlots.forEach((slot) => {
       slot.clear();
+      slot.position.y = 0.04;
       const t = propTreeTemplate.clone(true);
       t.rotation.y = Math.random() * Math.PI * 2;
       slot.add(t);
