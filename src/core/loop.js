@@ -462,8 +462,14 @@ function animate(now) {
 
   particles.update(dt);
 
-  if (rt.state !== 'playing') sfx.updateAmbience(false, 0, 0);
-  sfx.updateMusic(dt, rt.state === 'playing');
+  sfx.updateMusicContext(now, {
+    mood: save.moodMode !== 'auto' ? save.moodMode : rt.currentLevel.mood,
+    speed: rt.speed,
+    gameState: rt.state,
+    chaserAlertTimer: chaserState.alertTimer,
+    activeBoardTimer: rt.activeBoardTimer,
+    jetpackTimer: rt.jetpackTimer,
+  });
 
   if (rt.state === 'playing') {
     const activeBoard = rt.activeBoardTimer > 0 ? getActiveBoard() : null;
@@ -946,7 +952,7 @@ export function bindControlsAndEvents() {
     document.getElementById('lucky-wheel').style.transform = `rotate(${rt.wheelAngle}deg)`;
     document.getElementById('btn-spin-wheel').disabled = true;
     document.getElementById('wheel-result').textContent = 'در حال چرخش...';
-    sfx.wheelTick();
+    sfx.scheduleWheelSpin(3.15);
     setTimeout(() => {
       rt.wheelSpinning = false;
       save.wheelDate = getTodayKey();
