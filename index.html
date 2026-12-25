@@ -104,13 +104,19 @@
     <div class="menu-hero">
       <h1 class="hero-title">نیکان <span>ران</span></h1>
       <p id="menu-active-stage" class="hero-sub">مرحله ۱ · شروع در غروب</p>
+      <div id="menu-char-perk" class="char-perk-pill">نیکان (کودکی) · 🧲 آهنربای قوی‌تر برای خرس‌ها</div>
     </div>
+
+    <!-- Live Menu Character Carousel Arrows -->
+    <button id="btn-char-prev" class="carousel-btn left" aria-label="کاراکتر قبلی">◀</button>
+    <button id="btn-char-next" class="carousel-btn right" aria-label="کاراکتر بعدی">▶</button>
 
     <div class="menu-bottom">
       <div class="menu-quick-tabs">
         <button id="btn-open-levels" class="tab-chip">🗺️ مراحل</button>
         <button id="btn-open-shop" class="tab-chip">🛒 فروشگاه</button>
         <button id="btn-open-missions" class="tab-chip">🎯 ماموریت</button>
+        <button id="btn-open-board" class="tab-chip">🏆 رکوردها</button>
         <button id="btn-open-chars" class="tab-chip">👦 کاراکتر</button>
         <button id="btn-endless" class="tab-chip">∞ بی‌پایان</button>
         <button id="btn-menu-photo" class="tab-chip">📷</button>
@@ -175,6 +181,21 @@
         <button id="btn-close-missions" class="icon-btn small" aria-label="بستن">✕</button>
       </div>
       <div id="missions-list" class="shop-list"></div>
+    </div>
+  </section>
+
+  <!-- Family Leaderboard Modal -->
+  <section id="leaderboard-overlay" class="overlay center-overlay hidden">
+    <div class="modal-card wide">
+      <div class="drawer-head">
+        <div>
+          <div class="modal-kicker">FAMILY LEADERBOARD</div>
+          <h2>رده‌بندی خانوادگی</h2>
+        </div>
+        <button id="btn-close-board" class="icon-btn small" aria-label="بستن">✕</button>
+      </div>
+      <p class="modal-desc">بهترین امتیاز و بردهای هر کاراکتر به‌صورت محلی روی گوشی ثبت می‌شود.</p>
+      <div id="leaderboard-list" class="shop-list" style="margin-top:12px"></div>
     </div>
   </section>
 

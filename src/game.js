@@ -124,6 +124,7 @@ function loadSave() {
       upgrades: parsed.upgrades || { magnet: 1, sneakers: 1, board: 1 },
       stats: parsed.stats || { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
       claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
+      charStats: parsed.charStats || {},
     };
   } catch {
     return {
@@ -143,8 +144,21 @@ function loadSave() {
       upgrades: { magnet: 1, sneakers: 1, board: 1 },
       stats: { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
       claimedMissions: [],
+      charStats: {},
     };
   }
+}
+
+function getActiveChar() {
+  return CHARACTER_ROSTER.find((c) => c.id === save.selectedChar) || CHARACTER_ROSTER[0];
+}
+
+function recordCharRun(finalScore, won = false) {
+  const id = getActiveChar().id;
+  if (!save.charStats[id]) save.charStats[id] = { bestScore: 0, runs: 0, wins: 0 };
+  save.charStats[id].runs += 1;
+  if (won) save.charStats[id].wins += 1;
+  if (finalScore > save.charStats[id].bestScore) save.charStats[id].bestScore = finalScore;
 }
 
 function haptic(pattern = 14) {
@@ -174,6 +188,7 @@ const menuOverlay = document.getElementById('menu-overlay');
 const levelsOverlay = document.getElementById('levels-overlay');
 const shopOverlay = document.getElementById('shop-overlay');
 const missionsOverlay = document.getElementById('missions-overlay');
+const leaderboardOverlay = document.getElementById('leaderboard-overlay');
 const charsOverlay = document.getElementById('chars-overlay');
 const pauseOverlay = document.getElementById('pause-overlay');
 const exitOverlay = document.getElementById('exit-overlay');
@@ -201,6 +216,7 @@ const boardCountEl = document.getElementById('board-count');
 const menuBestEl = document.getElementById('menu-best');
 const menuTotalCoinsEl = document.getElementById('menu-total-coins');
 const menuActiveStageEl = document.getElementById('menu-active-stage');
+const menuCharPerkEl = document.getElementById('menu-char-perk');
 const btnPlayLabel = document.getElementById('btn-play-label');
 const rigStatusEl = document.getElementById('rig-status');
 const pwaBadge = document.getElementById('pwa-badge');
@@ -1728,8 +1744,40 @@ function syncMenuStats() {
   menuTotalCoinsEl.textContent = save.totalCoins.toLocaleString('en-US');
   menuActiveStageEl.textContent = `مرحله ${currentLevel.id} · ${currentLevel.name}`;
   btnPlayLabel.textContent = `شروع مرحله ${currentLevel.id}`;
+  const ch = getActiveChar();
+  if (menuCharPerkEl) menuCharPerkEl.textContent = `${ch.name} · ${ch.perkLabel || ''}`;
 }
 syncMenuStats();
+
+function cycleCharacter(dir) {
+  const unlocked = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault);
+  if (unlocked.length <= 1) return;
+  const idx = unlocked.findIndex((c) => c.id === save.selectedChar);
+  const next = unlocked[(idx + dir + unlocked.length) % unlocked.length];
+  save.selectedChar = next.id;
+  persistSave();
+  syncMenuStats();
+  loadCharacter(true);
+  haptic(14);
+}
+
+function renderLeaderboard() {
+  const list = document.getElementById('leaderboard-list');
+  const rows = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault).map((ch) => {
+    const st = save.charStats[ch.id] || { bestScore: 0, runs: 0, wins: 0 };
+    return { name: ch.name, perk: ch.perkLabel || '', ...st };
+  }).sort((a, b) => b.bestScore - a.bestScore);
+  const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+  list.innerHTML = rows.map((r, i) => `
+    <div class="shop-row">
+      <div>
+        <h4>${medals[i] || ''} ${r.name}</h4>
+        <p>${r.runs} بازی · ${r.wins} برد</p>
+      </div>
+      <strong class="mono" style="color:var(--gold);font-size:1.05rem">${r.bestScore.toLocaleString('en-US')}</strong>
+    </div>
+  `).join('');
+}
 
 function renderLevelsGrid() {
   const grid = document.getElementById('levels-grid');
@@ -2030,7 +2078,8 @@ function activateBoard() {
 
   const b = getActiveBoard();
   applyEquippedBoardStyle();
-  const dur = 8 + ((save.upgrades.board || 1) - 1) * 2.2;
+  const chPerk = getActiveChar().perk;
+  const dur = 8 + ((save.upgrades.board || 1) - 1) * 2.2 + (chPerk === 'board_longer' ? 3.0 : 0);
   activeBoardTimer = dur;
   isSliding = false;
   slideTimer = 0;
@@ -2070,6 +2119,12 @@ function startRun(mode = runMode) {
   applyEquippedBoardStyle();
   hoverboardGroup.visible = false;
   jetpackGroup.visible = false;
+  // Apply Fereshteh Bean passive perk: short starting hoverboard shield!
+  if (getActiveChar().perk === 'start_shield') {
+    activeBoardTimer = 4.0;
+    hoverboardGroup.visible = true;
+    showToast('سپر شروعی فرشته فعال شد! 🛡️');
+  }
   boardCountEl.textContent = boardsOwned;
   finishArch.visible = false;
   camSweepTimer = 0.72; // smooth cinematic orbit from front of character -> behind!
@@ -2126,6 +2181,7 @@ function finishStage() {
   }
   const finalScore = Math.floor(score);
   if (finalScore > save.bestScore) save.bestScore = finalScore;
+  recordCharRun(finalScore, true);
   persistSave();
   syncMenuStats();
 
@@ -2200,6 +2256,7 @@ function triggerHit(impactPos, fatal = false) {
   save.totalCoins += runCoins;
   const isNewRecord = finalScore > save.bestScore;
   if (isNewRecord) save.bestScore = finalScore;
+  recordCharRun(finalScore, false);
   persistSave();
   syncMenuStats();
 
@@ -2387,7 +2444,8 @@ function animate(now) {
     distance += speed * dt;
     save.stats.totalDistance = (save.stats.totalDistance || 0) + speed * dt;
     const boardScoreMult = activeBoard && activeBoard.id === 'blaze' ? 2 : 1;
-    score += speed * dt * 1.6 * multiplier * boardScoreMult;
+    const charScoreMult = getActiveChar().perk === 'score_boost' ? 1.5 : 1;
+    score += speed * dt * 1.6 * multiplier * boardScoreMult * charScoreMult;
 
     // Gentle rhythmic synthwave pulse synced loosely to speed
     beatTimer -= dt;
@@ -2567,9 +2625,11 @@ function animate(now) {
       c.position.z += speed * dt;
       c.rotation.y += 3.2 * dt;
       c.position.y = c.userData.baseY + Math.sin(now * 0.004 + c.userData.phase) * 0.12;
+      const chPerk = getActiveChar().perk;
       const pullActive = magnetTimer > 0 || (activeBoardTimer > 0 && getActiveBoard().id === 'cyber');
-      if (pullActive && c.position.z > -11 && c.position.z < 3) {
-        c.position.x += (playerX - c.position.x) * (1 - Math.exp(-dt * 14));
+      const pullRangeZ = chPerk === 'magnet_bonus' ? -15 : -11;
+      if (pullActive && c.position.z > pullRangeZ && c.position.z < 3) {
+        c.position.x += (playerX - c.position.x) * (1 - Math.exp(-dt * (chPerk === 'magnet_bonus' ? 18 : 14)));
         c.position.y += (playerY + 0.9 - c.position.y) * (1 - Math.exp(-dt * 14));
       }
       // Strict per-lane pickup hitbox so coins are ONLY collected when Nikan actually passes through them!
@@ -2579,7 +2639,7 @@ function animate(now) {
       if (hitX && hitZ && hitY) {
         runCoins += 1;
         save.stats.totalCollected = (save.stats.totalCollected || 0) + 1;
-        comboTimer = 2.6;
+        comboTimer = chPerk === 'combo_longer' ? 3.8 : 2.6;
         multiplier = Math.min(8, 1 + Math.floor(runCoins / 15));
         score += 25 * multiplier;
         sfx.coin(multiplier);
@@ -2870,6 +2930,15 @@ document.getElementById('btn-open-missions').addEventListener('click', () => {
 });
 document.getElementById('btn-close-missions').addEventListener('click', () => missionsOverlay.classList.add('hidden'));
 
+document.getElementById('btn-open-board').addEventListener('click', () => {
+  renderLeaderboard();
+  leaderboardOverlay.classList.remove('hidden');
+});
+document.getElementById('btn-close-board').addEventListener('click', () => leaderboardOverlay.classList.add('hidden'));
+
+document.getElementById('btn-char-prev').addEventListener('click', () => cycleCharacter(-1));
+document.getElementById('btn-char-next').addEventListener('click', () => cycleCharacter(1));
+
 document.getElementById('btn-open-chars').addEventListener('click', () => {
   renderCharsGrid();
   charsOverlay.classList.remove('hidden');
@@ -3026,6 +3095,10 @@ window.addEventListener('popstate', () => {
   }
   if (!missionsOverlay.classList.contains('hidden')) {
     missionsOverlay.classList.add('hidden');
+    return pushGuardState();
+  }
+  if (!leaderboardOverlay.classList.contains('hidden')) {
+    leaderboardOverlay.classList.add('hidden');
     return pushGuardState();
   }
   if (!charsOverlay.classList.contains('hidden')) {
