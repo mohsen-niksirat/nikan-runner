@@ -125,6 +125,7 @@ function loadSave() {
       stats: parsed.stats || { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
       claimedMissions: Array.isArray(parsed.claimedMissions) ? parsed.claimedMissions : [],
       charStats: parsed.charStats || {},
+      dailyDoneDate: parsed.dailyDoneDate || '',
     };
   } catch {
     return {
@@ -145,8 +146,36 @@ function loadSave() {
       stats: { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
       claimedMissions: [],
       charStats: {},
+      dailyDoneDate: '',
     };
   }
+}
+
+function getTodayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function getDailyChallengeLevel() {
+  const key = getTodayKey();
+  let hash = 0;
+  for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+  const mood = MOOD_ORDER[hash % MOOD_ORDER.length];
+  const dist = 360 + (hash % 4) * 90;
+  const coinsGoal = 30 + (hash % 4) * 10;
+  return {
+    id: 0,
+    isDaily: true,
+    chapter: 'چالش روزانه',
+    name: `چالش ${key}`,
+    mood,
+    targetDistance: dist,
+    targetCoins: coinsGoal,
+    baseSpeed: 20.5,
+    maxSpeed: 33,
+    difficulty: 0.78,
+    rewardCoins: 180,
+  };
 }
 
 function getActiveChar() {
@@ -1737,6 +1766,7 @@ let sneakerTimer = 0;
 let jetpackTimer = 0;
 let jetpackCoinTimer = 0;
 let jumpBuffer = 0;
+let reviveUsed = false;
 
 /* ---------- Sync Menu & Campaign UI ---------- */
 function syncMenuStats() {
@@ -1928,6 +1958,26 @@ function renderMissions() {
       showToast(`+${m.reward} خرس طلایی دریافت شد!`);
     });
   });
+
+  // Render Achievements
+  const achEl = document.getElementById('achievements-list');
+  if (achEl) {
+    const achs = [
+      { title: 'اولین پیروزی', desc: 'تکمیل اولین مرحله', done: save.unlockedLevel > 1 || Object.keys(save.starsByLevel).length > 0 },
+      { title: 'کلکسیونر طلایی', desc: 'جمع‌آوری مجموعاً ۳۰۰ سکه', done: (save.stats.totalCollected || 0) >= 300 },
+      { title: 'رکورددار شهر', desc: 'ثبت امتیاز بالای ۱۵٬۰۰۰', done: save.bestScore >= 15000 },
+      { title: 'قهرمان تمام فصول', desc: 'باز کردن آخرین مرحله', done: save.unlockedLevel >= LEVELS.length },
+    ];
+    achEl.innerHTML = achs.map((a) => `
+      <div class="shop-row">
+        <div>
+          <h4>${a.done ? '🏅' : '🔒'} ${a.title}</h4>
+          <p>${a.desc}</p>
+        </div>
+        <span class="shop-btn ${a.done ? 'done' : 'ghost'}">${a.done ? 'باز شد ✓' : 'قفل'}</span>
+      </div>
+    `).join('');
+  }
 }
 
 function renderCharsGrid() {
@@ -2115,6 +2165,7 @@ function startRun(mode = runMode) {
   magnetTimer = 0;
   sneakerTimer = 0;
   jetpackTimer = 0;
+  reviveUsed = false;
   boardsOwned = save.boardStock;
   applyEquippedBoardStyle();
   hoverboardGroup.visible = false;
@@ -2176,7 +2227,9 @@ function finishStage() {
   const prevStars = save.starsByLevel[currentLevel.id] || 0;
   save.starsByLevel[currentLevel.id] = Math.max(prevStars, earnedStars);
   save.totalCoins += runCoins + currentLevel.rewardCoins;
-  if (currentLevel.id >= save.unlockedLevel && currentLevel.id < LEVELS.length) {
+  if (currentLevel.isDaily) {
+    save.dailyDoneDate = getTodayKey();
+  } else if (currentLevel.id >= save.unlockedLevel && currentLevel.id < LEVELS.length) {
     save.unlockedLevel = currentLevel.id + 1;
   }
   const finalScore = Math.floor(score);
@@ -2186,7 +2239,7 @@ function finishStage() {
   syncMenuStats();
 
   document.getElementById('go-kicker').textContent = 'STAGE CLEARED!';
-  document.getElementById('go-title').textContent = `مرحله ${currentLevel.id} تکمیل شد!`;
+  document.getElementById('go-title').textContent = currentLevel.isDaily ? 'چالش روزانه کامل شد! 🎉' : `مرحله ${currentLevel.id} تکمیل شد!`;
   const starsEl = document.getElementById('go-stars');
   starsEl.textContent = [0, 1, 2].map((i) => (i < earnedStars ? '⭐' : '☆')).join('');
   starsEl.classList.remove('hidden');
@@ -2195,9 +2248,11 @@ function finishStage() {
   document.getElementById('go-dist').textContent = `${Math.floor(distance)}m`;
   document.getElementById('go-coins').textContent = `${runCoins} (+${currentLevel.rewardCoins})`;
 
+  const reviveBtn = document.getElementById('btn-revive');
+  if (reviveBtn) reviveBtn.classList.add('hidden');
   const nextBtn = document.getElementById('btn-next-level');
-  nextBtn.classList.toggle('hidden', currentLevel.id >= LEVELS.length);
-  showToast('آفرین نیکان! 🎉');
+  nextBtn.classList.toggle('hidden', currentLevel.isDaily || currentLevel.id >= LEVELS.length);
+  showToast('آفرین! 🎉');
 }
 
 function triggerHit(impactPos, fatal = false) {
@@ -2264,6 +2319,8 @@ function triggerHit(impactPos, fatal = false) {
   document.getElementById('go-title').textContent = isNewRecord ? 'رکورد جدید! 🎉' : fatal ? 'برخورد شدید!' : 'شکارچی بهت رسید! ⚔️';
   document.getElementById('go-stars').classList.add('hidden');
   document.getElementById('btn-next-level').classList.add('hidden');
+  const reviveBtn = document.getElementById('btn-revive');
+  if (reviveBtn) reviveBtn.classList.toggle('hidden', reviveUsed || save.totalCoins < 150);
   document.getElementById('go-score').textContent = finalScore.toLocaleString('en-US');
   document.getElementById('go-best').textContent = save.bestScore.toLocaleString('en-US');
   document.getElementById('go-dist').textContent = `${Math.floor(distance)}m`;
@@ -2882,6 +2939,30 @@ document.querySelectorAll('[data-cam]').forEach((btn) => {
 });
 
 document.getElementById('btn-play').addEventListener('click', () => startRun('stage'));
+document.getElementById('btn-daily').addEventListener('click', () => {
+  if (save.dailyDoneDate === getTodayKey()) return showToast('چالش امروز رو انجام دادی! فردا برگرد 📅');
+  currentLevel = getDailyChallengeLevel();
+  startRun('stage');
+});
+document.getElementById('btn-revive').addEventListener('click', () => {
+  if (reviveUsed || save.totalCoins < 150) return;
+  save.totalCoins -= 150;
+  reviveUsed = true;
+  persistSave();
+  syncMenuStats();
+  state = 'playing';
+  invulnTimer = 2.6;
+  chaserAlertTimer = 0;
+  slowdownTimer = 0;
+  chaserTargetZ = 15;
+  gameoverOverlay.classList.add('hidden');
+  touchControls.classList.toggle('hidden', !save.showTouchPad);
+  spawnBurst(new THREE.Vector3(playerX, playerY + 1.0, 0), 0x48e5ff, 26, 12);
+  sfx.powerup();
+  haptic([20, 40, 20]);
+  if (isRigged && animActions.run) playAnim('run', 1.0, 0.14);
+  showToast('برگشتی به بازی! ❤️');
+});
 document.getElementById('btn-endless').addEventListener('click', () => startRun('endless'));
 document.getElementById('btn-retry').addEventListener('click', () => startRun(runMode));
 document.getElementById('btn-next-level').addEventListener('click', () => {

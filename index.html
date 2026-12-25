@@ -114,6 +114,7 @@
     <div class="menu-bottom">
       <div class="menu-quick-tabs">
         <button id="btn-open-levels" class="tab-chip">🗺️ مراحل</button>
+        <button id="btn-daily" class="tab-chip">📅 چالش روز</button>
         <button id="btn-open-shop" class="tab-chip">🛒 فروشگاه</button>
         <button id="btn-open-missions" class="tab-chip">🎯 ماموریت</button>
         <button id="btn-open-board" class="tab-chip">🏆 رکوردها</button>
@@ -170,17 +171,19 @@
     </div>
   </section>
 
-  <!-- Missions Modal -->
+  <!-- Missions & Achievements Modal -->
   <section id="missions-overlay" class="overlay center-overlay hidden">
     <div class="modal-card wide">
       <div class="drawer-head">
         <div>
-          <div class="modal-kicker">MISSIONS</div>
-          <h2>ماموریت‌ها</h2>
+          <div class="modal-kicker">MISSIONS & ACHIEVEMENTS</div>
+          <h2>ماموریت‌ها و دستاوردها</h2>
         </div>
         <button id="btn-close-missions" class="icon-btn small" aria-label="بستن">✕</button>
       </div>
       <div id="missions-list" class="shop-list"></div>
+      <h3 class="shop-sec" style="margin-top:16px">دستاوردها</h3>
+      <div id="achievements-list" class="shop-list"></div>
     </div>
   </section>
 
@@ -265,6 +268,7 @@
         </div>
       </div>
       <div class="modal-actions">
+        <button id="btn-revive" class="btn-primary full hidden">❤️ ادامه بازی (🐻 150)</button>
         <button id="btn-next-level" class="btn-primary full hidden">مرحله بعدی ←</button>
         <button id="btn-retry" class="btn-primary full">بازی دوباره</button>
         <button id="btn-go-menu" class="btn-ghost full">منوی اصلی</button>
