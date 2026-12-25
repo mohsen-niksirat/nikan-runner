@@ -216,7 +216,47 @@ npm run sw:check     # بررسی به‌روز بودن sw.js
 
 ---
 
+## Art Direction — SHUTO Sunset Real-time Pipeline
+
+هویت بصری بازی بر پایه‌ی **«غروب اتمسفریک SHUTO»** طراحی شده است: تضاد نور نارنجی-طلایی خورشید پایین افق و سایه‌های سرد نیلی، درخشش کنترل‌شده‌ی نئون‌های فیروزه‌ای/نارنجی و بازتاب خیس آسفالت — کاملاً در WebGL بومی، بدون CDN، بدون تغییر در `vendor/` و بدون فایل تکسچر سنگین.
+
+### مقایسه قبل و بعد (Before / After)
+
+| قبل (Before) | بعد (After — SHUTO Sunset + Shaders + GPU Particles + Bloom) |
+|---|---|
+| ![Before Play](./docs/screenshots/before_play.png) | ![After Play](./docs/screenshots/after_play.png) |
+| ![Before Menu](./docs/screenshots/before_menu.png) | ![After Menu](./docs/screenshots/after_menu.png) |
+
+### جدول افکت‌های گرافیکی و هزینه‌ی تقریبی (Frame Budget)
+
+| افکت | پیاده‌سازی | هزینه تقریبی (موبایل متوسط) | Preset `low` |
+|---|---|---:|---|
+| نور غروب + سایه‌ی محدود | `sunLight` پایین افق (`7.5×9m` اطراف بازیکن+شکارچی) + `HemisphereLight` سرد | `~0.3ms` | سایه خاموش (`0ms`) |
+| Sky Dome شیدری | GLSL 3-band gradient + خورشید کم‌حجم + ابرهای ۲-اوکتاو + ستاره (بدون تکسچر) | `~0.2ms` | روشن |
+| پنجره‌های نئونی ساختمان | Canvas procedural چندرنگ + `InstancedMesh` چراغ افق (۱ draw call) | `~0.1ms` | روشن |
+| Speed Streaks حاشیه دید | Quad شیدری `AdditiveBlending` فعال از سرعت `>19 m/s` | `~0.2ms` | خاموش (`0ms`) |
+| فلاکر و پالس نئون‌ها | `ShaderMaterial` تماماً روی GPU با `uTime` مشترک (۰ حلقه CPU) | `~0.1ms` | روشن |
+| بازتاب خیس خورشید روی جاده | `onBeforeCompile` روی `MeshStandardMaterial` + `roughnessMap` (بدون Reflection Probe) | `~0.2ms` | روشن |
+| سیستم ذرات واحد GPU | `ParticleSystem` یک‌تکه (`320` ذره، **۱ draw call** به جای ۷۲ مش) | `~0.3ms` | `40%` چگالی |
+| Bloom + Vignette + Grade + ACES | پایپ‌لاین GLSL اختصاصی (`postfx.js`، نیم‌رزولوشن/ربع‌رزولوشن، threshold `1.02`) | `~1.1ms` (High) / `~0.6ms` (Medium) | خاموش (`0ms` — bypass مستقیم) |
+
+### تنظیمات کیفیت گرافیک (در بخش تنظیمات)
+ذخیره در `save.graphicsQuality` (بدون تغییر `saveVersion: 3`):
+- **پویا (`auto`):** روی موبایل `medium` و روی دسکتاپ `high` را انتخاب می‌کند.
+- **بالا (`high`):** Bloom نیم‌رزولوشن + سایه بازیکن/شکارچی + Speed Streaks + ذرات `100%` + `pixelRatio <= 1.5`.
+- **متوسط (`medium`):** Bloom ربع‌رزولوشن + سایه + Speed Streaks + ذرات `70%` + `pixelRatio <= 1.25`.
+- **کم (`low`):** بدون Post-processing (رندر مستقیم `ACESFilmic`/`sRGB` سخت‌افزاری)، بدون Speed Streaks، بدون سایه داینامیک، ذرات `40%` و `pixelRatio = 1.0`.
+
+---
+
 ## تاریخچه تغییرات (Changelog)
+
+### `v0.3.0` — ارتقای گرافیکی SHUTO Sunset (Phases 1–5)
+- نورپردازی غروب کم‌ارتفاع با سایه‌ی محدود به بازیکن/شکارچی، Sky Dome شیدری GLSL با خورشید و ابرهای سبک، و پنجره‌های نئونی چندرنگ + `InstancedMesh` چراغ‌های افق
+- شیدر حاشیه دید Speed Streaks، فلاکر و پالس GPU نئون‌ها، و بازتاب خیس خورشید روی آسفالت (`onBeforeCompile`)
+- سیستم ذرات واحد GPU (`src/world/particles.js` — ۱ draw call)، پاپ ستاره‌ای سکه، دنباله نئونی هاوربورد، شعله پالس‌دار جت‌پک، کاغذرنگی و نور رقص صحنه‌ای
+- پایپ‌لاین سبک اختصاصی `src/world/postfx.js` (Bloom نیم‌رزولوشن/ربع‌رزولوشن با threshold `1.02`، Vignette، split-tone گرم/سرد، `ACESFilmic` و خروجی `sRGB`)
+- پنل انتخاب کیفیت گرافیک (`پویا / بالا / متوسط / کم`) در Settings و بخش Art Direction با اسکرین‌شات قبل/بعد
 
 ### `v0.2.0` — بازسازی معماری، پایداری داده، بهینه‌سازی موبایل و CI
 - شکستن `src/game.js` (~۴۰۰۰ خط) به ۱۲+ ماژول ES مستقل و انتقال تمام مودال‌ها به قالب‌های JS-محور (`src/ui/overlays.js`)

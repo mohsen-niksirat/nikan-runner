@@ -145,7 +145,7 @@ export class ParticleSystem {
         Math.random() * speed * 0.72 + 2.0,
         (Math.random() - 0.5) * speed,
         hexColor,
-        shape === 2 ? 0.42 : 0.30,
+        shape === 2 ? 0.42 : 0.3,
         0.44,
         16.5,
         0.96,

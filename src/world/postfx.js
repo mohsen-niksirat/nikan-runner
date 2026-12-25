@@ -49,7 +49,7 @@ export class PostFXPipeline {
     this.brightMat = new THREE.ShaderMaterial({
       uniforms: {
         tDiffuse: { value: null },
-        uThreshold: { value: 0.78 },
+        uThreshold: { value: 1.02 },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: `
@@ -97,9 +97,9 @@ export class PostFXPipeline {
       uniforms: {
         tScene: { value: null },
         tBloom: { value: null },
-        uBloomStrength: { value: 0.44 },
-        uExposure: { value: 1.04 },
-        uVignette: { value: 0.26 },
+        uBloomStrength: { value: 0.34 },
+        uExposure: { value: 0.9 },
+        uVignette: { value: 0.28 },
       },
       vertexShader: FULLSCREEN_VERT,
       fragmentShader: `
@@ -156,11 +156,13 @@ export class PostFXPipeline {
     this.preset = preset;
     this.enabled = preset !== 'low';
     if (preset === 'high') {
-      this.compMat.uniforms.uBloomStrength.value = 0.44;
-      this.compMat.uniforms.uVignette.value = 0.26;
+      this.compMat.uniforms.uBloomStrength.value = 0.34;
+      this.compMat.uniforms.uVignette.value = 0.28;
+      this.compMat.uniforms.uExposure.value = 0.9;
     } else if (preset === 'medium') {
-      this.compMat.uniforms.uBloomStrength.value = 0.28;
-      this.compMat.uniforms.uVignette.value = 0.22;
+      this.compMat.uniforms.uBloomStrength.value = 0.24;
+      this.compMat.uniforms.uVignette.value = 0.24;
+      this.compMat.uniforms.uExposure.value = 0.9;
     }
     this.setSize(window.innerWidth, window.innerHeight);
   }

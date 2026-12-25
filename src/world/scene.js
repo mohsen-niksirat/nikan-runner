@@ -62,7 +62,7 @@ export const skyMat = new THREE.ShaderMaterial({
     uMid: { value: new THREE.Color(MOODS.dusk.skyMid) },
     uHorizon: { value: new THREE.Color(MOODS.dusk.skyHorizon) },
     uSunColor: { value: new THREE.Color(MOODS.dusk.sunColor) },
-    uSunDir: { value: new THREE.Vector3(0.08, 0.10, -1.0).normalize() },
+    uSunDir: { value: new THREE.Vector3(0.08, 0.1, -1.0).normalize() },
     uTime: { value: 0 },
   },
   vertexShader: `
@@ -265,7 +265,7 @@ function makeFacadeTextures(variant) {
         // Multi-color SHUTO neon window variety (warm amber, cyan, soft coral, mint)
         const tintPick = Math.random();
         const a = (0.42 + Math.random() * 0.58).toFixed(2);
-        if (tintPick < 0.50) em.fillStyle = `rgba(255, 206, 148, ${a})`;
+        if (tintPick < 0.5) em.fillStyle = `rgba(255, 206, 148, ${a})`;
         else if (tintPick < 0.78) em.fillStyle = `rgba(110, 232, 255, ${a})`;
         else if (tintPick < 0.92) em.fillStyle = `rgba(255, 122, 178, ${a})`;
         else em.fillStyle = `rgba(128, 255, 208, ${a})`;
@@ -1016,9 +1016,43 @@ export function cullEntities(list) {
   }
 }
 
-const MAX_PIXEL_RATIO = Math.min(window.devicePixelRatio || 1, 1.5);
+let activeMaxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
 const MIN_PIXEL_RATIO = 0.75;
-rt.drsPixelRatio = MAX_PIXEL_RATIO;
+export let activeGraphicsPreset = 'high';
+export function resolveGraphicsPreset(mode = save.graphicsQuality || 'auto') {
+  if (mode === 'high' || mode === 'medium' || mode === 'low') return mode;
+  const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '');
+  return isMobile ? 'medium' : 'high';
+}
+
+export function applyGraphicsQuality(mode = save.graphicsQuality || 'auto') {
+  const preset = resolveGraphicsPreset(mode);
+  activeGraphicsPreset = preset;
+  if (preset === 'high') {
+    activeMaxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.5);
+    sunLight.castShadow = true;
+    particles.setQualityScale(1.0);
+    renderer.toneMappingExposure = 0.92;
+  } else if (preset === 'medium') {
+    activeMaxPixelRatio = Math.min(window.devicePixelRatio || 1, 1.25);
+    sunLight.castShadow = true;
+    particles.setQualityScale(0.7);
+    renderer.toneMappingExposure = 0.92;
+  } else {
+    activeMaxPixelRatio = 1.0;
+    sunLight.castShadow = false;
+    particles.setQualityScale(0.4);
+    speedStreaks.mesh.visible = false;
+    renderer.toneMappingExposure = 0.92;
+  }
+  rt.drsPixelRatio = activeMaxPixelRatio;
+  renderer.setPixelRatio(rt.drsPixelRatio);
+  particles.setPixelRatio(rt.drsPixelRatio);
+  postfx.setPreset(preset);
+  return preset;
+}
+
+rt.drsPixelRatio = activeMaxPixelRatio;
 let _drsFrames = 0;
 let _drsAccum = 0;
 let _drsLowStreak = 0;
@@ -1052,10 +1086,10 @@ export function updateDynamicResolution(dt) {
     _drsHighStreak += 1;
     _drsLowStreak = 0;
     if (_drsHighStreak >= 4) {
-      if (!sunLight.castShadow) {
+      if (!sunLight.castShadow && activeGraphicsPreset !== 'low') {
         sunLight.castShadow = true;
-      } else if (rt.drsPixelRatio < MAX_PIXEL_RATIO) {
-        rt.drsPixelRatio = Math.min(MAX_PIXEL_RATIO, Number((rt.drsPixelRatio + 0.1).toFixed(2)));
+      } else if (rt.drsPixelRatio < activeMaxPixelRatio) {
+        rt.drsPixelRatio = Math.min(activeMaxPixelRatio, Number((rt.drsPixelRatio + 0.1).toFixed(2)));
         renderer.setPixelRatio(rt.drsPixelRatio);
         particles.setPixelRatio(rt.drsPixelRatio);
         postfx.setSize(window.innerWidth, window.innerHeight);

@@ -47,6 +47,8 @@ import {
   speedStreaks,
   sharedTime,
   updateMood,
+  activeGraphicsPreset,
+  applyGraphicsQuality,
   applyChunkLOD,
   prepareFrustum,
   cullEntities,
@@ -741,10 +743,14 @@ function animate(now) {
     cullEntities(obstacles);
     cullEntities(coins);
     cullEntities(powerups);
-    const streakIntensity = Math.max(0, Math.min(1, (rt.speed - 19) / 10));
-    speedStreaks.mat.uniforms.uTime.value = sharedTime.value;
-    speedStreaks.mat.uniforms.uIntensity.value = streakIntensity;
-    speedStreaks.mesh.visible = streakIntensity > 0.01;
+    if (activeGraphicsPreset !== 'low') {
+      const streakIntensity = Math.max(0, Math.min(1, (rt.speed - 19) / 10));
+      speedStreaks.mat.uniforms.uTime.value = sharedTime.value;
+      speedStreaks.mat.uniforms.uIntensity.value = streakIntensity;
+      speedStreaks.mesh.visible = streakIntensity > 0.01;
+    } else {
+      speedStreaks.mesh.visible = false;
+    }
   } else {
     speedStreaks.mesh.visible = false;
   }
@@ -788,6 +794,16 @@ export function bindControlsAndEvents() {
       save.cameraMode = btn.dataset.cam;
       persistSave();
       document.querySelectorAll('[data-cam]').forEach((el) => el.classList.toggle('active', el === btn));
+    });
+  });
+  document.querySelectorAll('[data-quality]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      save.graphicsQuality = btn.dataset.quality;
+      persistSave();
+      const preset = applyGraphicsQuality(save.graphicsQuality);
+      document.querySelectorAll('[data-quality]').forEach((el) => el.classList.toggle('active', el === btn));
+      const label = preset === 'high' ? 'بالا' : preset === 'medium' ? 'متوسط' : 'کم';
+      showToast(`کیفیت گرافیک: ${label}`);
     });
   });
 

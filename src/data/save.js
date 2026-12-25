@@ -10,6 +10,7 @@ export const LEGACY_SAVE_KEYS = ['nikan_run_save_v1'];
 const VALID_MUSIC = ['shuto', 'sunset', 'arcade', 'off'];
 const VALID_MOODS = ['auto', 'dusk', 'night', 'mist', 'sunset', 'cyber'];
 const VALID_CAMS = ['cinematic', 'close', 'high'];
+const VALID_QUALITY = ['auto', 'high', 'medium', 'low'];
 
 function toFiniteNonNeg(val, fallback = 0) {
   return typeof val === 'number' && Number.isFinite(val) && val >= 0 ? val : fallback;
@@ -29,6 +30,7 @@ export function createDefaultSave() {
     selectedChar: CHARACTER_ROSTER[0].id,
     moodMode: 'auto',
     cameraMode: 'cinematic',
+    graphicsQuality: 'auto',
     audioEnabled: true,
     musicTrack: 'shuto',
     showTouchPad: true,
@@ -99,6 +101,7 @@ export function migrateSave(rawParsed) {
         : CHARACTER_ROSTER[0].id,
       moodMode: VALID_MOODS.includes(data.moodMode) ? data.moodMode : 'auto',
       cameraMode: VALID_CAMS.includes(data.cameraMode) ? data.cameraMode : 'cinematic',
+      graphicsQuality: VALID_QUALITY.includes(data.graphicsQuality) ? data.graphicsQuality : 'auto',
       audioEnabled: data.audioEnabled !== false,
       musicTrack: VALID_MUSIC.includes(data.musicTrack) ? data.musicTrack : 'shuto',
       showTouchPad: data.showTouchPad !== false,

@@ -6,7 +6,7 @@ import { save } from './data/save.js';
 import { setAnimationUIHooks, loadCharacter } from './core/animations.js';
 import { loadChaser } from './systems/chaser.js';
 import { loadProps } from './systems/obstacles.js';
-import { mats, buddyHalo } from './world/scene.js';
+import { mats, buddyHalo, applyGraphicsQuality } from './world/scene.js';
 import { mountOverlays, dom, showToast, syncMenuStats, syncMusicUI } from './ui/overlays.js';
 import { bindControlsAndEvents, registerBackGuard, startLoop } from './core/loop.js';
 
@@ -45,6 +45,10 @@ document
 document
   .querySelectorAll('[data-cam]')
   .forEach((el) => el.classList.toggle('active', el.dataset.cam === save.cameraMode));
+document
+  .querySelectorAll('[data-quality]')
+  .forEach((el) => el.classList.toggle('active', el.dataset.quality === (save.graphicsQuality || 'auto')));
+applyGraphicsQuality(save.graphicsQuality || 'auto');
 syncMusicUI();
 
 /* ---------- Offline-First PWA Service Worker Registration ---------- */

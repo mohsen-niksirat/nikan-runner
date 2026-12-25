@@ -290,6 +290,16 @@ const OVERLAY_TEMPLATE = `
     </div>
 
     <div class="drawer-group">
+      <label class="group-label">کیفیت گرافیک</label>
+      <div class="segmented" data-setting="quality">
+        <button class="seg-btn active" data-quality="auto">پویا</button>
+        <button class="seg-btn" data-quality="high">بالا</button>
+        <button class="seg-btn" data-quality="medium">متوسط</button>
+        <button class="seg-btn" data-quality="low">کم</button>
+      </div>
+    </div>
+
+    <div class="drawer-group">
       <label class="group-label">آهنگ پس‌زمینه</label>
       <div class="segmented" data-setting="music">
         <button class="seg-btn active" data-music="shuto">شوتو</button>
