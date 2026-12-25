@@ -2,8 +2,17 @@
    NIKAN RUN — JS-Driven Overlays, HUD, Modals & Dynamic Renderers
    ========================================================================= */
 
-import { LEVELS, CHARACTER_ROSTER, HOVERBOARDS, DANCES, UPGRADES, MISSIONS } from '../config.js';
-import { save, persistSave, getActiveChar, getActiveBoard, haptic } from '../data/save.js';
+import {
+  LEVELS,
+  CHARACTER_ROSTER,
+  HOVERBOARDS,
+  DANCES,
+  UPGRADES,
+  MISSIONS,
+  WEEKLY_MISSIONS,
+  ACHIEVEMENTS,
+} from '../config.js';
+import { save, persistSave, getActiveChar, getActiveBoard, syncWeeklyReset, haptic } from '../data/save.js';
 import { rt } from '../core/state.js';
 import { sfx, MUSIC_TRACKS } from '../systems/audio.js';
 import { applySelectedDance } from '../core/animations.js';
@@ -69,6 +78,10 @@ const OVERLAY_TEMPLATE = `
         <div class="bank-chip">
           <span>🐻</span>
           <strong id="menu-total-coins" class="mono">0</strong>
+        </div>
+        <div class="bank-chip stars-chip" title="ستاره‌های فصل (از رتبه‌های S / A+ / A)">
+          <span>✦</span>
+          <strong id="menu-chapter-stars" class="mono">0</strong>
         </div>
         <div class="best-chip">
           <span>🏆</span>
@@ -161,8 +174,11 @@ const OVERLAY_TEMPLATE = `
         </div>
         <button id="btn-close-missions" class="icon-btn small" aria-label="بستن">✕</button>
       </div>
+      <h3 class="shop-sec">ماموریت‌های اصلی / روزانه</h3>
       <div id="missions-list" class="shop-list"></div>
-      <h3 class="shop-sec" style="margin-top:16px">دستاوردها</h3>
+      <h3 class="shop-sec" style="margin-top:16px">ماموریت‌های هفتگی (ریست هر شنبه 📅)</h3>
+      <div id="weekly-missions-list" class="shop-list"></div>
+      <h3 class="shop-sec" style="margin-top:16px">نشان‌ها و دستاوردهای دائمی</h3>
       <div id="achievements-list" class="shop-list"></div>
     </div>
   </section>
@@ -196,7 +212,11 @@ const OVERLAY_TEMPLATE = `
         </div>
         <button id="btn-close-board" class="icon-btn small" aria-label="بستن">✕</button>
       </div>
-      <p class="modal-desc">بهترین امتیاز و بردهای هر کاراکتر به‌صورت محلی روی گوشی ثبت می‌شود.</p>
+      <p class="modal-desc">بهترین امتیاز، برد و رتبه‌ی هر کاراکتر و مرحله به‌صورت محلی روی گوشی ثبت می‌شود.</p>
+      <div class="segmented" style="margin-top:10px" id="lb-tabs">
+        <button class="seg-btn active" data-lb-tab="chars">بر اساس کاراکتر</button>
+        <button class="seg-btn" data-lb-tab="levels">بر اساس مرحله</button>
+      </div>
       <div id="leaderboard-list" class="shop-list" style="margin-top:12px"></div>
     </div>
   </section>
@@ -249,6 +269,7 @@ const OVERLAY_TEMPLATE = `
       <div class="modal-kicker" id="go-kicker">RUN COMPLETE</div>
       <h2 id="go-title">آفرین نیکان!</h2>
       <div id="go-stars" class="go-stars hidden"></div>
+      <div id="go-rank" class="go-rank hidden"></div>
       <div class="go-stats">
         <div class="go-stat"><span>امتیاز</span><strong id="go-score" class="mono">0</strong></div>
         <div class="go-stat"><span>بهترین</span><strong id="go-best" class="mono accent">0</strong></div>
@@ -437,6 +458,7 @@ export function mountOverlays() {
     boardCountEl: byId('board-count'),
     menuBestEl: byId('menu-best'),
     menuTotalCoinsEl: byId('menu-total-coins'),
+    menuChapterStarsEl: byId('menu-chapter-stars'),
     menuActiveStageEl: byId('menu-active-stage'),
     menuCharPerkEl: byId('menu-char-perk'),
     btnPlayLabel: byId('btn-play-label'),
@@ -458,6 +480,7 @@ export function showToast(msg) {
 export function syncMenuStats() {
   dom.menuBestEl.textContent = save.bestScore.toLocaleString('en-US');
   dom.menuTotalCoinsEl.textContent = save.totalCoins.toLocaleString('en-US');
+  if (dom.menuChapterStarsEl) dom.menuChapterStarsEl.textContent = (save.chapterStars || 0).toLocaleString('en-US');
   dom.menuActiveStageEl.textContent = `مرحله ${rt.currentLevel.id} · ${rt.currentLevel.name}`;
   dom.btnPlayLabel.textContent = `شروع مرحله ${rt.currentLevel.id}`;
   const ch = getActiveChar();
@@ -488,15 +511,37 @@ export function bindSwitch(id, initial, onChange) {
   });
 }
 
-export function renderLeaderboard() {
+let activeLeaderboardTab = 'chars';
+
+export function renderLeaderboard(tab = activeLeaderboardTab) {
+  activeLeaderboardTab = tab;
+  document.querySelectorAll('[data-lb-tab]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.lbTab === tab);
+    btn.onclick = () => renderLeaderboard(btn.dataset.lbTab);
+  });
   const list = document.getElementById('leaderboard-list');
+  const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+  if (tab === 'levels') {
+    list.innerHTML = LEVELS.map((lv) => {
+      const rec = save.levelBestScores?.[lv.id];
+      const badge = rec ? `رتبه ${rec.rank}${rec.noHit ? ' · بی‌برخورد' : ''}` : 'هنوز ثبت نشده';
+      return `
+      <div class="shop-row">
+        <div>
+          <h4>مرحله ${lv.id} · ${lv.name}</h4>
+          <p>${badge}</p>
+        </div>
+        <strong class="mono" style="color:var(--gold);font-size:1rem">${rec ? rec.score.toLocaleString('en-US') : '—'}</strong>
+      </div>`;
+    }).join('');
+    return;
+  }
   const rows = CHARACTER_ROSTER.filter((c) => c.unlockedByDefault)
     .map((ch) => {
       const st = save.charStats[ch.id] || { bestScore: 0, runs: 0, wins: 0 };
       return { name: ch.name, perk: ch.perkLabel || '', ...st };
     })
     .sort((a, b) => b.bestScore - a.bestScore);
-  const medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
   list.innerHTML = rows
     .map(
       (r, i) => `
@@ -706,31 +751,69 @@ export function renderMissions() {
     });
   });
 
+  const weeklyEl = document.getElementById('weekly-missions-list');
+  if (weeklyEl) {
+    syncWeeklyReset();
+    weeklyEl.innerHTML = WEEKLY_MISSIONS.map((m) => {
+      const cur = Math.min(m.target, Math.floor(save.weeklyStats?.[m.statKey] || 0));
+      const claimed = (save.claimedWeekly || []).includes(m.id);
+      const done = cur >= m.target;
+      const pct = Math.min(100, (cur / m.target) * 100);
+      return `
+        <div class="shop-row">
+          <div>
+            <h4>${m.title}</h4>
+            <p><span class="mono">${cur}/${m.target}</span> · جایزه: 🐻 ${m.reward} + ${m.stars} ✦</p>
+            <div class="mission-bar"><div class="mission-fill" style="width:${pct}%"></div></div>
+          </div>
+          ${
+            claimed
+              ? `<button class="shop-btn done" disabled>دریافت شد ✓</button>`
+              : done
+                ? `<button class="shop-btn" data-claim-weekly="${m.id}">دریافت جایزه</button>`
+                : `<button class="shop-btn ghost" disabled>در حال انجام</button>`
+          }
+        </div>
+      `;
+    }).join('');
+    weeklyEl.querySelectorAll('[data-claim-weekly]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = WEEKLY_MISSIONS.find((x) => x.id === btn.dataset.claimWeekly);
+        if (!m || save.claimedWeekly.includes(m.id)) return;
+        save.claimedWeekly.push(m.id);
+        save.totalCoins += m.reward;
+        save.chapterStars = (save.chapterStars || 0) + (m.stars || 0);
+        persistSave();
+        syncMenuStats();
+        renderMissions();
+        sfx.win();
+        haptic([20, 30, 30]);
+        showToast(`+${m.reward} سکه و +${m.stars} ✦ دریافت شد!`);
+      });
+    });
+  }
+
   const achEl = document.getElementById('achievements-list');
   if (achEl) {
-    const achs = [
-      {
-        title: 'اولین پیروزی',
-        desc: 'تکمیل اولین مرحله',
-        done: save.unlockedLevel > 1 || Object.keys(save.starsByLevel).length > 0,
-      },
-      { title: 'کلکسیونر طلایی', desc: 'جمع‌آوری مجموعاً ۳۰۰ سکه', done: (save.stats.totalCollected || 0) >= 300 },
-      { title: 'رکورددار شهر', desc: 'ثبت امتیاز بالای ۱۵٬۰۰۰', done: save.bestScore >= 15000 },
-      { title: 'قهرمان تمام فصول', desc: 'باز کردن آخرین مرحله', done: save.unlockedLevel >= LEVELS.length },
-    ];
-    achEl.innerHTML = achs
-      .map(
-        (a) => `
+    const earnedSet = new Set(save.earnedBadges || []);
+    achEl.innerHTML = ACHIEVEMENTS.map((a) => {
+      let done = earnedSet.has(a.id);
+      if (!done) {
+        if (a.type === 'first_win') done = save.unlockedLevel > 1 || Object.keys(save.starsByLevel).length > 0;
+        else if (a.type === 'bestScore') done = save.bestScore >= a.target;
+        else if (a.type === 'unlockedLevel') done = save.unlockedLevel >= a.target;
+        else if (a.type === 'stat') done = (save.stats[a.statKey] || 0) >= a.target;
+      }
+      return `
       <div class="shop-row">
         <div>
-          <h4>${a.done ? '🏅' : '🔒'} ${a.title}</h4>
+          <h4>${done ? a.icon : '🔒'} ${a.title}</h4>
           <p>${a.desc}</p>
         </div>
-        <span class="shop-btn ${a.done ? 'done' : 'ghost'}">${a.done ? 'باز شد ✓' : 'قفل'}</span>
+        <span class="shop-btn ${done ? 'done' : 'ghost'}">${done ? 'باز شد ✓' : 'قفل'}</span>
       </div>
-    `
-      )
-      .join('');
+    `;
+    }).join('');
   }
 }
 

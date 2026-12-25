@@ -550,6 +550,25 @@ kbd {
   color: #0b0e18;
 }
 
+.stars-chip {
+  border-color: rgba(72, 229, 255, 0.36);
+}
+.stars-chip strong { color: var(--accent-2); }
+
+.go-rank {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+}
+.go-rank.rank-s { border-color: #48e5ff; color: #7ef0ff; background: rgba(72, 229, 255, 0.16); }
+.go-rank.rank-aplus, .go-rank.rank-a { border-color: var(--gold); color: var(--gold); background: rgba(255, 204, 77, 0.16); }
+.go-rank.rank-b { border-color: var(--accent); color: #ffb399; }
+
 .go-stars {
   margin-top: 10px;
   font-size: 2rem;

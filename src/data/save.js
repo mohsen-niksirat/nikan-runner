@@ -2,7 +2,7 @@
    NIKAN RUN — Persistent Local Storage Save, Schema Migrations & Helpers
    ========================================================================= */
 
-import { LEVELS, CHARACTER_ROSTER, HOVERBOARDS, DAILY_MODIFIERS } from '../config.js';
+import { LEVELS, CHARACTER_ROSTER, HOVERBOARDS, DAILY_MODIFIERS, ACHIEVEMENTS } from '../config.js';
 import { SAVE_KEY, MOOD_ORDER } from '../core/constants.js';
 
 export const CURRENT_SAVE_VERSION = 3;
@@ -25,8 +25,10 @@ export function createDefaultSave() {
     saveVersion: CURRENT_SAVE_VERSION,
     bestScore: 0,
     totalCoins: 0,
+    chapterStars: 0,
     unlockedLevel: 1,
     starsByLevel: {},
+    levelBestScores: {},
     selectedChar: CHARACTER_ROSTER[0].id,
     moodMode: 'auto',
     cameraMode: 'cinematic',
@@ -37,6 +39,7 @@ export function createDefaultSave() {
     sfxVolume: 0.85,
     gameOnlyAudio: false,
     musicTrack: 'shuto',
+    swipeThreshold: 22,
     showTouchPad: true,
     flip180: false,
     ownedBoards: ['cyber'],
@@ -45,8 +48,19 @@ export function createDefaultSave() {
     equippedDance: 'default',
     boardStock: 2,
     upgrades: { magnet: 1, sneakers: 1, board: 1 },
-    stats: { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
+    stats: {
+      totalCollected: 0,
+      boardsUsed: 0,
+      totalDistance: 0,
+      boxesOpened: 0,
+      rankSCount: 0,
+      heroThreads: 0,
+    },
     claimedMissions: [],
+    weeklyKey: '',
+    weeklyStats: { coins: 0, distance: 0, nearMisses: 0 },
+    claimedWeekly: [],
+    earnedBadges: [],
     charStats: {},
     dailyDoneDate: '',
     wheelDate: '',
@@ -142,9 +156,15 @@ export function migrateSave(rawParsed) {
   return {
     ...defaults,
     ...data,
+    chapterStars: toFiniteNonNeg(data.chapterStars, 0),
+    swipeThreshold: Math.max(14, Math.min(44, Math.round(toFiniteNonNeg(data.swipeThreshold, 22)) || 22)),
     unlockedLevel: Math.max(1, Math.min(LEVELS.length, Math.floor(toFiniteNonNeg(data.unlockedLevel, 1)) || 1)),
+    levelBestScores: toSafeObj(data.levelBestScores),
     upgrades: { ...defaults.upgrades, ...toSafeObj(data.upgrades) },
     stats: { ...defaults.stats, ...toSafeObj(data.stats) },
+    weeklyStats: { ...defaults.weeklyStats, ...toSafeObj(data.weeklyStats) },
+    claimedWeekly: Array.isArray(data.claimedWeekly) ? data.claimedWeekly.filter((x) => typeof x === 'string') : [],
+    earnedBadges: Array.isArray(data.earnedBadges) ? data.earnedBadges.filter((x) => typeof x === 'string') : [],
   };
 }
 
@@ -218,6 +238,64 @@ export function persistSave(target = save, storage = globalThis.localStorage) {
 
 export function getTodayKey(date = new Date()) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Computes the Saturday-anchored week key (Persian/Iranian week starts on Saturday).
+ * JS getDay(): 0=Sun..5=Fri, 6=Sat -> daysSinceSaturday = (day + 1) % 7
+ */
+export function getPersianWeekKey(date = new Date()) {
+  const copy = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const daysSinceSat = (copy.getDay() + 1) % 7;
+  copy.setDate(copy.getDate() - daysSinceSat);
+  return `SAT-${getTodayKey(copy)}`;
+}
+
+export function syncWeeklyReset(target = save, date = new Date()) {
+  const key = getPersianWeekKey(date);
+  if (target.weeklyKey !== key) {
+    target.weeklyKey = key;
+    target.weeklyStats = { coins: 0, distance: 0, nearMisses: 0 };
+    target.claimedWeekly = [];
+    return true;
+  }
+  return false;
+}
+
+export function recordWeeklyProgress({ coins = 0, distance = 0, nearMisses = 0 }, target = save) {
+  syncWeeklyReset(target);
+  target.weeklyStats.coins = (target.weeklyStats.coins || 0) + Math.max(0, coins);
+  target.weeklyStats.distance = (target.weeklyStats.distance || 0) + Math.max(0, distance);
+  target.weeklyStats.nearMisses = (target.weeklyStats.nearMisses || 0) + Math.max(0, nearMisses);
+}
+
+export function recordLevelResult(levelId, score, rank, noHit, target = save) {
+  if (!levelId || levelId < 1) return;
+  const prev = target.levelBestScores[levelId];
+  if (!prev || score > prev.score) {
+    target.levelBestScores[levelId] = { score, rank, noHit: !!noHit };
+  } else if (noHit && !prev.noHit) {
+    target.levelBestScores[levelId].noHit = true;
+  }
+}
+
+export function evaluateBadges(target = save) {
+  const owned = new Set(target.earnedBadges || []);
+  const newlyEarned = [];
+  for (const a of ACHIEVEMENTS) {
+    if (owned.has(a.id)) continue;
+    let met = false;
+    if (a.type === 'first_win') met = target.unlockedLevel > 1 || Object.keys(target.starsByLevel).length > 0;
+    else if (a.type === 'bestScore') met = target.bestScore >= a.target;
+    else if (a.type === 'unlockedLevel') met = target.unlockedLevel >= a.target;
+    else if (a.type === 'stat') met = (target.stats[a.statKey] || 0) >= a.target;
+    if (met) {
+      owned.add(a.id);
+      newlyEarned.push(a);
+    }
+  }
+  target.earnedBadges = [...owned];
+  return newlyEarned;
 }
 
 export function getDailyChallengeLevel(key = getTodayKey()) {

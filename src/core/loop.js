@@ -14,10 +14,13 @@ import {
   getActiveChar,
   getActiveBoard,
   recordCharRun,
+  recordWeeklyProgress,
+  recordLevelResult,
+  evaluateBadges,
   haptic,
 } from '../data/save.js';
 import { rt } from './state.js';
-import { computeRunScoreDelta } from './scoring.js';
+import { computeRunScoreDelta, computeStageRank } from './scoring.js';
 import { sfx, MUSIC_ORDER, MUSIC_TRACKS } from '../systems/audio.js';
 import {
   canvas,
@@ -239,9 +242,23 @@ export function finishStage() {
       : rt.runCoins >= Math.floor(rt.currentLevel.targetCoins * 0.5)
         ? 2
         : 1;
+  const rankRes = computeStageRank({
+    hits: rt.runHits,
+    runCoins: rt.runCoins,
+    targetCoins: rt.currentLevel.targetCoins,
+    maxCombo: rt.maxCombo,
+    nearMisses: rt.nearMissCount,
+  });
   const prevStars = save.starsByLevel[rt.currentLevel.id] || 0;
   save.starsByLevel[rt.currentLevel.id] = Math.max(prevStars, earnedStars);
   save.totalCoins += rt.runCoins + rt.currentLevel.rewardCoins;
+  if (rankRes.chapterStars > 0) {
+    save.chapterStars = (save.chapterStars || 0) + rankRes.chapterStars;
+  }
+  if (rankRes.rank === 'S') {
+    save.stats.rankSCount = (save.stats.rankSCount || 0) + 1;
+    spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 2.2, 0), 0x48e5ff, 26, 11);
+  }
   if (rt.currentLevel.isDaily) {
     save.dailyDoneDate = getTodayKey();
   } else if (rt.currentLevel.id >= save.unlockedLevel && rt.currentLevel.id < LEVELS.length) {
@@ -250,8 +267,20 @@ export function finishStage() {
   const finalScore = Math.floor(rt.score);
   if (finalScore > save.bestScore) save.bestScore = finalScore;
   recordCharRun(finalScore, true);
+  recordLevelResult(rt.currentLevel.id, finalScore, rankRes.rank, rankRes.noHit);
+  recordWeeklyProgress({ coins: rt.runCoins, distance: Math.floor(rt.distance), nearMisses: rt.nearMissCount });
+  const newBadges = evaluateBadges();
   persistSave();
   syncMenuStats();
+
+  const rankEl = document.getElementById('go-rank');
+  if (rankEl) {
+    rankEl.textContent =
+      rankRes.chapterStars > 0 ? `رتبه ${rankRes.rank} · +${rankRes.chapterStars} ✦` : `رتبه ${rankRes.rank}`;
+    rankEl.className = `go-rank rank-${rankRes.rank.replace('+', 'plus').toLowerCase()}`;
+    rankEl.classList.remove('hidden');
+  }
+  if (newBadges.length > 0) showToast(`نشان جدید باز شد: ${newBadges[0].title}!`);
 
   document.getElementById('go-kicker').textContent = 'STAGE CLEARED!';
   document.getElementById('go-title').textContent = rt.currentLevel.isDaily
@@ -290,6 +319,7 @@ export function triggerHit(impactPos, fatal = false) {
   }
 
   if (!fatal && chaserState.alertTimer <= 0) {
+    rt.runHits += 1;
     engageChaserStumble(rt.playerX);
     rt.stumbleRecoilTimer = 0.42;
     rt.invulnTimer = 0.95;
@@ -303,6 +333,7 @@ export function triggerHit(impactPos, fatal = false) {
     return;
   }
 
+  rt.runHits += 1;
   snapChaserCatch(rt.playerX);
   rt.state = 'gameover';
   rt.shakeTimer = 0.4;
@@ -317,8 +348,12 @@ export function triggerHit(impactPos, fatal = false) {
   const isNewRecord = finalScore > save.bestScore;
   if (isNewRecord) save.bestScore = finalScore;
   recordCharRun(finalScore, false);
+  recordWeeklyProgress({ coins: rt.runCoins, distance: Math.floor(rt.distance), nearMisses: rt.nearMissCount });
+  evaluateBadges();
   persistSave();
   syncMenuStats();
+  const rankEl = document.getElementById('go-rank');
+  if (rankEl) rankEl.classList.add('hidden');
 
   document.getElementById('go-kicker').textContent = fatal ? 'CRASHED' : 'CAUGHT BY CHASER';
   document.getElementById('go-title').textContent = isNewRecord

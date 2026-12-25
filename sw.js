@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-c03e433d0b';
+const CACHE_VERSION = 'nikan-run-eb15cf1c5f';
 
 // <AUTO-ASSETS-START>
 const CORE_ASSETS = [

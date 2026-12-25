@@ -5,6 +5,10 @@ import {
   migrateSave,
   loadSave,
   getDailyChallengeLevel,
+  getPersianWeekKey,
+  syncWeeklyReset,
+  recordLevelResult,
+  evaluateBadges,
 } from '../src/data/save.js';
 import { MOOD_ORDER } from '../src/core/constants.js';
 import {
@@ -12,6 +16,8 @@ import {
   computeComboMultiplier,
   computeCoinScore,
   computeNearMissBonus,
+  computeNearMissStreakBonus,
+  computeStageRank,
   computeRunScoreDelta,
 } from '../src/core/scoring.js';
 
@@ -164,5 +170,62 @@ describe('scoring & combo calculations', () => {
     expect(computeRunScoreDelta(20, 0.5, 2, null, 'score_boost')).toBeCloseTo(48, 5);
     expect(computeRunScoreDelta(20, 0.5, 2, 'blaze', 'score_boost')).toBeCloseTo(96, 5);
     expect(computeRunScoreDelta(0, 0.5, 2)).toBe(0);
+  });
+
+  it('computes near-miss streak bonuses capped at 5x streak tier', () => {
+    expect(computeNearMissStreakBonus(1, 1)).toBe(65);
+    expect(computeNearMissStreakBonus(2, 3)).toBe(195);
+    expect(computeNearMissStreakBonus(1, 99)).toBe(130);
+  });
+
+  it('computes stage rank (S/A+/A/B/C) and chapter stars accurately', () => {
+    const s = computeStageRank({ hits: 0, runCoins: 40, targetCoins: 30, maxCombo: 5, nearMisses: 3 });
+    expect(s.rank).toBe('S');
+    expect(s.noHit).toBe(true);
+    expect(s.chapterStars).toBe(2);
+
+    const aPlus = computeStageRank({ hits: 1, runCoins: 45, targetCoins: 30, maxCombo: 6, nearMisses: 4 });
+    expect(['A+', 'A']).toContain(aPlus.rank);
+    expect(aPlus.chapterStars).toBe(1);
+
+    const c = computeStageRank({ hits: 4, runCoins: 2, targetCoins: 40, maxCombo: 1, nearMisses: 0 });
+    expect(c.rank).toBe('C');
+    expect(c.chapterStars).toBe(0);
+  });
+});
+
+describe('Persian Saturday weekly reset, level records & badges', () => {
+  it('anchors week keys to Saturday (Iranian/Persian week start)', () => {
+    // 2026-12-26 is Saturday; 2026-12-25 is Friday (previous week!)
+    const fri = new Date(2026, 11, 25);
+    const sat = new Date(2026, 11, 26);
+    const sun = new Date(2026, 11, 27);
+    expect(getPersianWeekKey(sat)).toBe('SAT-2026-12-26');
+    expect(getPersianWeekKey(sun)).toBe('SAT-2026-12-26');
+    expect(getPersianWeekKey(fri)).toBe('SAT-2026-12-19');
+  });
+
+  it('resets weekly stats cleanly when crossing into a new Saturday week', () => {
+    const s = createDefaultSave();
+    s.weeklyKey = 'SAT-2026-12-19';
+    s.weeklyStats = { coins: 120, distance: 800, nearMisses: 4 };
+    s.claimedWeekly = ['w_coins_250'];
+    const changed = syncWeeklyReset(s, new Date(2026, 11, 26));
+    expect(changed).toBe(true);
+    expect(s.weeklyKey).toBe('SAT-2026-12-26');
+    expect(s.weeklyStats).toEqual({ coins: 0, distance: 0, nearMisses: 0 });
+    expect(s.claimedWeekly).toEqual([]);
+  });
+
+  it('tracks best level score/rank/noHit and awards permanent badges', () => {
+    const s = createDefaultSave();
+    s.unlockedLevel = 2;
+    s.stats.rankSCount = 1;
+    recordLevelResult(1, 3500, 'A', false, s);
+    recordLevelResult(1, 2200, 'C', true, s);
+    expect(s.levelBestScores[1]).toEqual({ score: 3500, rank: 'A', noHit: true });
+    const earned = evaluateBadges(s).map((b) => b.id);
+    expect(earned).toContain('first_win');
+    expect(earned).toContain('rank_s');
   });
 });
