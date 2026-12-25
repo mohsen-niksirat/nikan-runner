@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { LEVELS, CHARACTER_ROSTER } from '../config.js';
 import { CHUNK_LEN, CHUNK_COUNT, WHEEL_PRIZES } from './constants.js';
-import { GAMEPLAY_BALANCE } from '../config.js';
+import { GAMEPLAY_BALANCE, APP_VERSION } from '../config.js';
 import {
   save,
   persistSave,
@@ -216,6 +216,12 @@ export function startRun(mode = rt.runMode) {
   dom.zoneBadge.classList.toggle('hidden', rt.runMode === 'stage');
   dom.hudStageLabel.textContent = `مرحله ${rt.currentLevel.id}`;
   dom.touchControls.classList.toggle('hidden', !save.showTouchPad);
+  if (!save.hasSeenSwipeTip && dom.firstRunTip) {
+    save.hasSeenSwipeTip = true;
+    persistSave();
+    dom.firstRunTip.classList.remove('hidden');
+    setTimeout(() => dom.firstRunTip && dom.firstRunTip.classList.add('hidden'), 4600);
+  }
   orbit.enabled = false;
   if (animCtx.isRigged) playAnim('run', 1.0, 0.16);
 }
@@ -1091,6 +1097,14 @@ export function bindControlsAndEvents() {
   });
   document.getElementById('btn-close-chars').addEventListener('click', () => dom.charsOverlay.classList.add('hidden'));
 
+  const dismissWhatsNew = () => {
+    save.lastSeenVersion = APP_VERSION;
+    persistSave();
+    if (dom.whatsNewOverlay) dom.whatsNewOverlay.classList.add('hidden');
+  };
+  document.getElementById('btn-close-whatsnew')?.addEventListener('click', dismissWhatsNew);
+  document.getElementById('btn-dismiss-whatsnew')?.addEventListener('click', dismissWhatsNew);
+
   document.getElementById('btn-snap').addEventListener('click', () => {
     postfx.render();
     const a = document.createElement('a');
@@ -1302,6 +1316,7 @@ export function registerBackGuard() {
       dom.leaderboardOverlay,
       dom.charsOverlay,
       dom.exitOverlay,
+      dom.whatsNewOverlay,
     ];
     for (const el of overlays) {
       if (!el.classList.contains('hidden')) {

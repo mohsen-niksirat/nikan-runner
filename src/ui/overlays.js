@@ -3,6 +3,8 @@
    ========================================================================= */
 
 import {
+  APP_VERSION,
+  WHATS_NEW_ITEMS,
   LEVELS,
   CHARACTER_ROSTER,
   HOVERBOARDS,
@@ -418,6 +420,33 @@ const OVERLAY_TEMPLATE = `
     </div>
   </div>
 
+  <!-- What's New Modal (shown once per version update) -->
+  <section id="whatsnew-overlay" class="overlay center-overlay hidden">
+    <div class="modal-card wide">
+      <div class="drawer-head">
+        <div>
+          <div class="modal-kicker">WHAT'S NEW · v${APP_VERSION}</div>
+          <h2>جدید در نسخه v${APP_VERSION} ✨</h2>
+        </div>
+        <button id="btn-close-whatsnew" class="icon-btn small" aria-label="بستن">✕</button>
+      </div>
+      <ul class="whatsnew-list">
+        ${WHATS_NEW_ITEMS.map((item) => `<li>${item}</li>`).join('')}
+      </ul>
+      <div class="modal-actions">
+        <button id="btn-dismiss-whatsnew" class="btn-primary full">عالیه، بزن بریم! 🚀</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- First-Run Swipe / Touch Onboarding Tip -->
+  <div id="first-run-tip" class="first-run-tip hidden">
+    <span>👆 چپ/راست: تغییر لاین</span>
+    <span>↑ پرش</span>
+    <span>↓ اسلاید</span>
+    <span>دابل‌تپ: هاوربورد</span>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 `;
 
@@ -443,6 +472,8 @@ export function mountOverlays() {
     charsOverlay: byId('chars-overlay'),
     pauseOverlay: byId('pause-overlay'),
     exitOverlay: byId('exit-overlay'),
+    whatsNewOverlay: byId('whatsnew-overlay'),
+    firstRunTip: byId('first-run-tip'),
     gameoverOverlay: byId('gameover-overlay'),
     settingsDrawer: byId('settings-drawer'),
     photoBar: byId('photo-bar'),
@@ -933,6 +964,7 @@ export function anyModalOpen() {
     dom.leaderboardOverlay,
     dom.charsOverlay,
     dom.exitOverlay,
+    dom.whatsNewOverlay,
     dom.settingsDrawer,
   ].some((el) => !el.classList.contains('hidden'));
 }

@@ -313,12 +313,15 @@ export function loadCharacter(isSwap = false) {
 }
 
 function schedulePrefetch(currentId) {
+  // Prioritize active character first for fast ~3G boot; lazy-prefetch siblings after menu settles!
   const run = () => prefetchNextCharacter(currentId);
-  if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(run, { timeout: 1400 });
-  } else {
-    setTimeout(run, 900);
-  }
+  setTimeout(() => {
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(run, { timeout: 2200 });
+    } else {
+      run();
+    }
+  }, 4500);
 }
 
 export function prefetchNextCharacter(excludeId) {

@@ -3,6 +3,7 @@
    ========================================================================= */
 
 import { save } from './data/save.js';
+import { APP_VERSION } from './config.js';
 import { sfx } from './systems/audio.js';
 import { setAnimationUIHooks, loadCharacter } from './core/animations.js';
 import { loadChaser } from './systems/chaser.js';
@@ -25,12 +26,17 @@ setAnimationUIHooks({
   },
   onLoadingBar: (pct) => {
     dom.loadingBar.style.width = pct;
+    const pctEl = document.getElementById('loading-pct');
+    if (pctEl) pctEl.textContent = pct;
   },
   onLoadingStatus: (text) => {
     dom.loadingStatus.textContent = text;
   },
   onLoadingDone: () => {
     dom.loadingScreen.classList.add('done');
+    if (save.lastSeenVersion !== APP_VERSION && dom.whatsNewOverlay) {
+      dom.whatsNewOverlay.classList.remove('hidden');
+    }
   },
   onToast: showToast,
 });

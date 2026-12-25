@@ -64,6 +64,9 @@ export function createDefaultSave() {
     charStats: {},
     dailyDoneDate: '',
     wheelDate: '',
+    lastSeenVersion: '',
+    hasSeenSwipeTip: false,
+    shareCtaEnabled: true,
   };
 }
 
@@ -165,6 +168,9 @@ export function migrateSave(rawParsed) {
     weeklyStats: { ...defaults.weeklyStats, ...toSafeObj(data.weeklyStats) },
     claimedWeekly: Array.isArray(data.claimedWeekly) ? data.claimedWeekly.filter((x) => typeof x === 'string') : [],
     earnedBadges: Array.isArray(data.earnedBadges) ? data.earnedBadges.filter((x) => typeof x === 'string') : [],
+    lastSeenVersion: typeof data.lastSeenVersion === 'string' ? data.lastSeenVersion : '',
+    hasSeenSwipeTip: !!data.hasSeenSwipeTip,
+    shareCtaEnabled: data.shareCtaEnabled !== false,
   };
 }
 
