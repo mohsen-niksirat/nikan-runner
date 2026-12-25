@@ -98,8 +98,60 @@ const MOODS = {
     rainOpacity: 0.06,
     petalOpacity: 0.9,
   },
+  sunset: {
+    id: 'sunset',
+    name: 'پل دریایی طلایی',
+    skyTop: 0x261233,
+    skyMid: 0x6d2948,
+    skyHorizon: 0xff6e4a,
+    fogColor: 0x5c263f,
+    fogDensity: 0.0098,
+    sunColor: 0xffb56b,
+    sunIntensity: 2.8,
+    hemiSky: 0xffa894,
+    hemiGround: 0x2e1524,
+    hemiIntensity: 1.12,
+    rimColor: 0xffd15c,
+    rimIntensity: 1.65,
+    roadTint: 0xffe6e0,
+    roadRoughness: 0.56,
+    roadMetalness: 0.28,
+    neonA: 0xffd15c,
+    neonB: 0xff5470,
+    facadeEmissive: 0xff9e68,
+    facadeIntensity: 0.65,
+    treeColor: 0xffa3b5,
+    rainOpacity: 0.12,
+    petalOpacity: 0.92,
+  },
+  cyber: {
+    id: 'cyber',
+    name: 'خلیج سایبری',
+    skyTop: 0x051412,
+    skyMid: 0x0c2b2c,
+    skyHorizon: 0x185c57,
+    fogColor: 0x0a2524,
+    fogDensity: 0.011,
+    sunColor: 0x99ffe6,
+    sunIntensity: 1.85,
+    hemiSky: 0x45b8a8,
+    hemiGround: 0x0a1c19,
+    hemiIntensity: 0.96,
+    rimColor: 0x5cff9d,
+    rimIntensity: 1.9,
+    roadTint: 0xbdebe3,
+    roadRoughness: 0.44,
+    roadMetalness: 0.42,
+    neonA: 0x5cff9d,
+    neonB: 0x48e5ff,
+    facadeEmissive: 0x5cffb8,
+    facadeIntensity: 0.78,
+    treeColor: 0x80ffcf,
+    rainOpacity: 0.48,
+    petalOpacity: 0.35,
+  },
 };
-const MOOD_ORDER = ['dusk', 'night', 'mist'];
+const MOOD_ORDER = ['dusk', 'night', 'mist', 'sunset', 'cyber'];
 
 /* ---------- Persistent Local Storage Save ---------- */
 function loadSave() {
@@ -1374,6 +1426,7 @@ const powerups = [];
 /* ---------- Blender-Authored (baku) Prop Templates ---------- */
 let propTramTemplate = null;
 let propBarrierTemplate = null;
+let propTeddyTemplate = null;
 
 function loadProps() {
   const draco = new DRACOLoader();
@@ -1399,6 +1452,15 @@ function loadProps() {
     const box = new THREE.Box3().setFromObject(model);
     model.position.y -= box.min.y;
     propBarrierTemplate = model;
+  });
+
+  loader.load('./assets/prop_teddy_coin.glb', (gltf) => {
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const center = new THREE.Vector3();
+    box.getCenter(center);
+    model.position.sub(center);
+    propTeddyTemplate = model;
   });
 }
 
@@ -1619,7 +1681,7 @@ const teddyTemplate = (() => {
 })();
 
 function spawnCoin(lane, z, y = 1.02) {
-  const c = teddyTemplate.clone();
+  const c = (propTeddyTemplate || teddyTemplate).clone(true);
   c.position.set(LANES[lane], y, z);
   const halo = new THREE.Sprite(
     new THREE.SpriteMaterial({
