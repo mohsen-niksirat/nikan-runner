@@ -16,6 +16,10 @@ const obstaclePools = {
   tram: [],
   jeep: [],
   ramp: [],
+  swing: [],
+  pit: [],
+  chain: [],
+  crumb: [],
 };
 
 let propTramTemplate = null;
@@ -337,6 +341,131 @@ function buildRampTramMesh() {
   return g;
 }
 
+/* ---------- Phase 2 Procedural Hazards (Zero New GLB Assets!) ---------- */
+
+function buildSwingArmMesh() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.75, 10), mats.steel);
+  base.position.set(-1.12, 1.37, 0);
+  g.add(base);
+  const pivot = new THREE.Group();
+  pivot.position.set(-1.12, 1.28, 0);
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.34, 0.26), mats.hazard);
+  arm.position.set(1.14, 0, 0);
+  pivot.add(arm);
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.08, 0.3), mats.neonA);
+  strip.position.set(1.14, -0.17, 0);
+  pivot.add(strip);
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), mats.neonA);
+  tip.position.set(2.28, 0, 0);
+  pivot.add(tip);
+  g.add(pivot);
+  g.userData = {
+    type: 'swing',
+    poolKey: 'swing',
+    pivot,
+    phase: Math.random() * Math.PI * 2,
+    halfW: 1.02,
+    minY: 1.06,
+    maxY: 1.62,
+    halfD: 0.3,
+    cullRadius: 2.8,
+  };
+  return g;
+}
+
+function buildElectricPitMesh() {
+  const g = new THREE.Group();
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.08, 3.2), mats.steel);
+  frame.position.y = 0.02;
+  g.add(frame);
+  const core = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 2.82), mats.neonB);
+  core.rotation.x = -Math.PI / 2;
+  core.position.y = 0.065;
+  g.add(core);
+  for (let i = -2; i <= 2; i++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.05, 0.09), mats.hazard);
+    bar.position.set(0, 0.075, i * 0.56);
+    g.add(bar);
+  }
+  const glow = new THREE.Sprite(mats.lampGlow);
+  glow.position.set(0, 0.36, 0);
+  glow.scale.set(2.6, 1.4, 1);
+  g.add(glow);
+  g.userData = {
+    type: 'pit',
+    poolKey: 'pit',
+    halfW: 0.96,
+    height: 0.72,
+    halfD: 1.45,
+    cullRadius: 2.6,
+  };
+  return g;
+}
+
+function buildTramChainMesh() {
+  const g = new THREE.Group();
+  const offsets = [-4.9, 4.9];
+  for (const oz of offsets) {
+    const car = buildCyberTramMesh();
+    car.position.set(0, 0, oz);
+    g.add(car);
+  }
+  const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 1.8), mats.neonB);
+  coupler.position.set(0, 0.9, 0);
+  g.add(coupler);
+  g.userData = {
+    type: 'tram',
+    poolKey: 'chain',
+    halfW: 1.06,
+    height: 2.68,
+    halfD: 9.45,
+    cullRadius: 10.6,
+  };
+  return g;
+}
+
+function buildCrumbDeckMesh() {
+  const g = new THREE.Group();
+  const h = 1.65;
+  const rampStartZ = 5.4;
+  const rampEndZ = 1.6;
+  const bodyEndZ = -6.8;
+
+  const rampSlope = new THREE.Mesh(new THREE.BoxGeometry(2.06, 0.14, 4.15), mats.steel);
+  rampSlope.position.set(0, h * 0.5, (rampStartZ + rampEndZ) * 0.5);
+  rampSlope.rotation.x = Math.atan2(h, rampStartZ - rampEndZ);
+  g.add(rampSlope);
+
+  const deckGroup = new THREE.Group();
+  deckGroup.position.set(0, h, -2.6);
+  const deckSlab = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.16, 8.4), mats.neonB);
+  deckGroup.add(deckSlab);
+  for (const sx of [-0.98, 0.98]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.1, 8.4), mats.hazard);
+    rail.position.set(sx, 0.11, 0);
+    deckGroup.add(rail);
+  }
+  g.add(deckGroup);
+
+  g.userData = {
+    type: 'crumb',
+    poolKey: 'crumb',
+    deckGroup,
+    halfW: 1.02,
+    height: h,
+    halfD: 6.4,
+    rampStartZ,
+    rampEndZ,
+    bodyEndZ,
+    stepped: false,
+    crumbling: false,
+    crumbleTime: 0,
+    cullRadius: 7.8,
+  };
+  return g;
+}
+
 function acquireObstacle(poolKey, builder) {
   const pool = obstaclePools[poolKey];
   let obj = pool.pop();
@@ -354,11 +483,63 @@ export function releaseObstacle(obj) {
   obj.visible = false;
   obj.userData.oncomingSpeed = 0;
   obj.userData.nearMissed = false;
+  obj.userData.heroPair = false;
+  obj.userData.heroTriggered = false;
+  if (obj.userData.pivot) obj.userData.pivot.rotation.y = 0;
+  if (obj.userData.deckGroup) {
+    obj.userData.deckGroup.position.y = obj.userData.height;
+    obj.userData.deckGroup.rotation.set(0, 0, 0);
+    obj.userData.stepped = false;
+    obj.userData.crumbling = false;
+    obj.userData.crumbleTime = 0;
+  }
   const key = obj.userData.poolKey;
   if (key && obstaclePools[key]) {
     obstaclePools[key].push(obj);
   } else {
     scene.remove(obj);
+  }
+}
+
+export function makeSwingArm() {
+  return acquireObstacle('swing', buildSwingArmMesh);
+}
+
+export function makeElectricPit() {
+  return acquireObstacle('pit', buildElectricPitMesh);
+}
+
+export function makeTramChain() {
+  return acquireObstacle('chain', buildTramChainMesh);
+}
+
+export function makeCrumbDeck() {
+  return acquireObstacle('crumb', buildCrumbDeckMesh);
+}
+
+export function updateDynamicObstacles(dt, now, playerX, onCrumble) {
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    const d = o.userData;
+    if (d.type === 'swing' && d.pivot) {
+      // Clear readable horizontal gate sweep — opens briefly, closes with glowing tip
+      d.pivot.rotation.y = Math.sin(now * 0.0022 + d.phase) * 0.62;
+    } else if (d.type === 'crumb' && d.deckGroup) {
+      const localZ = -o.position.z;
+      if (Math.abs(playerX - o.position.x) < d.halfW + 0.35 && localZ <= d.rampEndZ && localZ >= d.bodyEndZ) {
+        d.stepped = true;
+      }
+      if (d.stepped && localZ < d.bodyEndZ - 0.2 && !d.crumbling) {
+        d.crumbling = true;
+        if (onCrumble) onCrumble(o.position);
+      }
+      if (d.crumbling) {
+        d.crumbleTime += dt;
+        d.deckGroup.position.y = d.height - d.crumbleTime * d.crumbleTime * 11.5;
+        d.deckGroup.rotation.x = d.crumbleTime * 0.7;
+        d.deckGroup.rotation.z = Math.sin(d.crumbleTime * 28) * 0.14;
+      }
+    }
   }
 }
 
@@ -393,10 +574,14 @@ export function spawnPattern(z, { spawnCoinLine, spawnPowerup }) {
 
   for (const item of plan.obstacles) {
     let obj = null;
-    if (item.kind === 'low' || item.kind === 'pit') obj = makeLowBarrier();
-    else if (item.kind === 'high' || item.kind === 'swing') obj = makeOverheadGate();
-    else if (item.kind === 'tram' || item.kind === 'chain') obj = makeCyberTram();
-    else if (item.kind === 'ramp' || item.kind === 'crumb') obj = makeRampTram();
+    if (item.kind === 'low') obj = makeLowBarrier();
+    else if (item.kind === 'pit') obj = makeElectricPit();
+    else if (item.kind === 'high') obj = makeOverheadGate();
+    else if (item.kind === 'swing') obj = makeSwingArm();
+    else if (item.kind === 'tram') obj = makeCyberTram();
+    else if (item.kind === 'chain') obj = makeTramChain();
+    else if (item.kind === 'ramp') obj = makeRampTram();
+    else if (item.kind === 'crumb') obj = makeCrumbDeck();
     if (!obj) continue;
     obj.position.set(LANES[item.lane], 0, item.z);
     obj.userData.oncomingSpeed = item.oncomingSpeed || 0;

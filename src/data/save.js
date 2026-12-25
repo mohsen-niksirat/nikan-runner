@@ -2,7 +2,7 @@
    NIKAN RUN — Persistent Local Storage Save, Schema Migrations & Helpers
    ========================================================================= */
 
-import { LEVELS, CHARACTER_ROSTER, HOVERBOARDS } from '../config.js';
+import { LEVELS, CHARACTER_ROSTER, HOVERBOARDS, DAILY_MODIFIERS } from '../config.js';
 import { SAVE_KEY, MOOD_ORDER } from '../core/constants.js';
 
 export const CURRENT_SAVE_VERSION = 3;
@@ -224,20 +224,23 @@ export function getDailyChallengeLevel(key = getTodayKey()) {
   let hash = 0;
   for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
   const mood = MOOD_ORDER[hash % MOOD_ORDER.length];
+  const modifier = DAILY_MODIFIERS[hash % DAILY_MODIFIERS.length];
   const dist = 360 + (hash % 4) * 90;
   const coinsGoal = 30 + (hash % 4) * 10;
   return {
     id: 0,
     isDaily: true,
     chapter: 'چالش روزانه',
-    name: `چالش ${key}`,
+    name: `${modifier.name} · ${key}`,
+    desc: modifier.desc,
     mood,
+    modifier,
     targetDistance: dist,
     targetCoins: coinsGoal,
-    baseSpeed: 20.5,
-    maxSpeed: 33,
-    difficulty: 0.78,
-    rewardCoins: 180,
+    baseSpeed: 20.5 + (modifier.speedAdd || 0),
+    maxSpeed: 31 + (modifier.speedAdd || 0),
+    difficulty: Math.min(1.0, 0.72 * (modifier.densityMult || 1)),
+    rewardCoins: Math.round(180 * Math.max(1, modifier.coinMult || 1) * 0.85),
   };
 }
 

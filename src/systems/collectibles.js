@@ -152,11 +152,13 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
     const hitZ = Math.abs(c.position.z) < 0.82;
     const hitY = Math.abs(c.position.y - (rt.playerY + 0.88)) < 0.92;
     if (hitX && hitZ && hitY) {
-      rt.runCoins += 1;
-      save.stats.totalCollected = (save.stats.totalCollected || 0) + 1;
+      const coinGain = rt.dailyModifier?.coinMult >= 2 ? 2 : 1;
+      rt.runCoins += coinGain;
+      save.stats.totalCollected = (save.stats.totalCollected || 0) + coinGain;
       rt.comboTimer = chPerk === 'combo_longer' ? 3.8 : 2.6;
       rt.multiplier = computeComboMultiplier(rt.runCoins);
-      rt.score += computeCoinScore(rt.multiplier);
+      rt.maxCombo = Math.max(rt.maxCombo || 1, rt.multiplier);
+      rt.score += computeCoinScore(rt.multiplier) * (rt.dailyModifier?.coinMult === 1.5 ? 1.5 : 1);
       sfx.coin(rt.multiplier);
       haptic(8);
       particles.emitCoinPop(c.position);

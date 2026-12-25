@@ -351,6 +351,26 @@ export class SoundFX {
     this.tone(880, 620, 0.03, 'triangle', 0.028);
   }
 
+  electricZap() {
+    if (this.playBuffer('electricZap', 0.38)) return;
+    this.tone(240, 860, 0.08, 'sawtooth', 0.04);
+  }
+
+  deckCrumble() {
+    if (this.playBuffer('deckCrumble', 0.4)) return;
+    this.tone(150, 44, 0.28, 'triangle', 0.08);
+  }
+
+  waveAccent() {
+    if (this.playBuffer('waveAccent', 0.36)) return;
+    this.tone(330, 660, 0.32, 'triangle', 0.05);
+  }
+
+  heroSlowmo() {
+    if (this.playBuffer('heroSlowmo', 0.45)) return;
+    this.tone(210, 48, 0.34, 'sine', 0.08);
+  }
+
   scheduleWheelSpin(durationSec = 3.1) {
     if (!this.ctx || !this.enabled) return;
     const schedule = computeWheelTickSchedule(durationSec, 18);

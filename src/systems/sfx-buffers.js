@@ -304,6 +304,89 @@ export async function buildProceduralSfxCache(sampleRate = 44100) {
         o.stop(d);
       },
     ],
+    [
+      'electricZap',
+      0.19,
+      (ctx, d) => {
+        // Tight crisp neon zap (no lingering white noise!)
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(220, 0);
+        o.frequency.exponentialRampToValueAtTime(920, 0.05);
+        o.frequency.exponentialRampToValueAtTime(120, d);
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1100;
+        bp.Q.value = 3.2;
+        o.connect(bp)
+          .connect(envGain(ctx, 0.36, 0.004, d))
+          .connect(ctx.destination);
+        o.start(0);
+        o.stop(d);
+      },
+    ],
+    [
+      'deckCrumble',
+      0.34,
+      (ctx, d) => {
+        const sub = ctx.createOscillator();
+        sub.type = 'triangle';
+        sub.frequency.setValueAtTime(160, 0);
+        sub.frequency.exponentialRampToValueAtTime(42, d);
+        sub.connect(envGain(ctx, 0.42, 0.006, d)).connect(ctx.destination);
+        sub.start(0);
+        sub.stop(d);
+        [980, 740, 560].forEach((f, idx) => {
+          const t0 = idx * 0.055;
+          const shard = ctx.createOscillator();
+          shard.type = 'sine';
+          shard.frequency.setValueAtTime(f, t0);
+          shard.frequency.exponentialRampToValueAtTime(f * 0.65, t0 + 0.09);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, 0);
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.linearRampToValueAtTime(0.16, t0 + 0.006);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.095);
+          shard.connect(g).connect(ctx.destination);
+          shard.start(t0);
+          shard.stop(t0 + 0.1);
+        });
+      },
+    ],
+    [
+      'waveAccent',
+      0.48,
+      (ctx, d) => {
+        [329.63, 493.88, 659.25].forEach((f, idx) => {
+          const o = ctx.createOscillator();
+          o.type = idx === 0 ? 'sine' : 'triangle';
+          o.frequency.setValueAtTime(f * 0.96, 0);
+          o.frequency.exponentialRampToValueAtTime(f * 1.04, d);
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.setValueAtTime(600, 0);
+          lp.frequency.exponentialRampToValueAtTime(2200, d * 0.55);
+          o.connect(lp)
+            .connect(envGain(ctx, 0.16, 0.06, d))
+            .connect(ctx.destination);
+          o.start(0);
+          o.stop(d);
+        });
+      },
+    ],
+    [
+      'heroSlowmo',
+      0.38,
+      (ctx, d) => {
+        const sub = ctx.createOscillator();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(210, 0);
+        sub.frequency.exponentialRampToValueAtTime(48, d);
+        sub.connect(envGain(ctx, 0.48, 0.015, d)).connect(ctx.destination);
+        sub.start(0);
+        sub.stop(d);
+      },
+    ],
   ];
 
   await Promise.all(

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { LEVELS, CHARACTER_ROSTER } from '../config.js';
 import { CHUNK_LEN, CHUNK_COUNT, WHEEL_PRIZES } from './constants.js';
+import { GAMEPLAY_BALANCE } from '../config.js';
 import {
   save,
   persistSave,
@@ -66,7 +67,7 @@ import {
   updateChaserMixer,
   hideChaser,
 } from '../systems/chaser.js';
-import { obstacles, spawnPattern, clearObstacles } from '../systems/obstacles.js';
+import { obstacles, spawnPattern, updateDynamicObstacles, clearObstacles } from '../systems/obstacles.js';
 import {
   coins,
   powerups,
@@ -130,6 +131,18 @@ export function startRun(mode = rt.runMode) {
   rt.distance = 0;
   rt.score = 0;
   rt.runCoins = 0;
+  rt.dailyModifier = rt.currentLevel.modifier || null;
+  rt.envWavePulse = 0;
+  rt.nextEnvWaveAt = GAMEPLAY_BALANCE.envWaveIntervalMeters;
+  rt.runHits = 0;
+  rt.maxCombo = 1;
+  rt.nearMissCount = 0;
+  rt.nearMissStreak = 0;
+  rt.nearMissStreakTimer = 0;
+  rt.heroThreads = 0;
+  rt.slowMoTimer = 0;
+  rt.coyoteTimer = 0;
+  rt.slideBuffer = 0;
   rt.speed = rt.runMode === 'stage' ? rt.currentLevel.baseSpeed : 16.5;
   rt.comboTimer = 0;
   rt.multiplier = 1;
@@ -163,6 +176,9 @@ export function startRun(mode = rt.runMode) {
   jetpackGroup.visible = false;
   jetpackGroup.rotation.x = 0;
   resetPoseWeights();
+  if (rt.dailyModifier) {
+    showToast(`مود امروز: ${rt.dailyModifier.name}`);
+  }
   if (getActiveChar().perk === 'start_shield') {
     rt.activeBoardTimer = 4.0;
     hoverboardGroup.visible = true;
@@ -498,6 +514,12 @@ function animate(now) {
     }
     rt.distance += rt.speed * dt;
     save.stats.totalDistance = (save.stats.totalDistance || 0) + rt.speed * dt;
+    if (rt.distance >= rt.nextEnvWaveAt) {
+      rt.nextEnvWaveAt += GAMEPLAY_BALANCE.envWaveIntervalMeters;
+      rt.envWavePulse = 1.0;
+      sfx.waveAccent();
+      showToast('موج باران نور ✨');
+    }
     rt.score += computeRunScoreDelta(
       rt.speed,
       dt,
@@ -610,6 +632,11 @@ function animate(now) {
     }
 
     const dx = updatePlayerMotionAndCollisions(dt, { onHit: triggerHit, onToast: showToast });
+    updateDynamicObstacles(dt, now, rt.playerX, (pos) => {
+      sfx.deckCrumble();
+      _vFx.set(pos.x, 1.45, pos.z);
+      spawnBurst(_vFx, 0x48e5ff, 14, 8.5);
+    });
     updateCollectibles(dt, now, { onToast: showToast, onBoardCount: setBoardCount });
 
     rt.spawnCursorZ += rt.speed * dt;

@@ -970,7 +970,12 @@ export function updateMood(dt, onZoneChange) {
   lerpColor(skyMat.uniforms.uSunColor.value, target.sunColor, a);
   skyMat.uniforms.uTime.value += dt;
   lerpColor(scene.fog.color, target.fogColor, a);
-  scene.fog.density += (target.fogDensity - scene.fog.density) * a;
+  const fogMult = rt.state === 'playing' && rt.dailyModifier ? rt.dailyModifier.fogMult || 1 : 1;
+  scene.fog.density += (target.fogDensity * fogMult - scene.fog.density) * a;
+  if (rt.envWavePulse > 0) {
+    rt.envWavePulse = Math.max(0, rt.envWavePulse - safeDt * 0.45);
+  }
+  const waveBoost = rt.envWavePulse * 0.42;
   lerpColor(sunLight.color, target.sunColor, a);
   sunLight.intensity += (target.sunIntensity - sunLight.intensity) * a;
   lerpColor(hemiLight.color, target.hemiSky, a);
@@ -998,8 +1003,8 @@ export function updateMood(dt, onZoneChange) {
     lerpColor(fm.emissive, target.facadeEmissive, a);
     fm.emissiveIntensity += (target.facadeIntensity - fm.emissiveIntensity) * a;
   });
-  rainLayer.mat.opacity += (target.rainOpacity - rainLayer.mat.opacity) * a;
-  petalLayer.mat.opacity += (target.petalOpacity - petalLayer.mat.opacity) * a;
+  rainLayer.mat.opacity += (Math.min(0.95, target.rainOpacity + waveBoost) - rainLayer.mat.opacity) * a;
+  petalLayer.mat.opacity += (Math.min(1.0, target.petalOpacity + waveBoost * 0.5) - petalLayer.mat.opacity) * a;
 
   if (rt.lastZone !== target.name) {
     rt.lastZone = target.name;

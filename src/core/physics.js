@@ -214,6 +214,14 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
       } else if (localZ < d.rampEndZ && localZ >= d.bodyEndZ) {
         rt.groundY = Math.max(rt.groundY, d.height);
       }
+    } else if (d.type === 'crumb' && inX && !d.crumbling) {
+      const localZ = -o.position.z;
+      if (localZ <= d.rampStartZ && localZ >= d.rampEndZ) {
+        const t = (d.rampStartZ - localZ) / (d.rampStartZ - d.rampEndZ);
+        rt.groundY = Math.max(rt.groundY, t * d.height);
+      } else if (localZ < d.rampEndZ && localZ >= d.bodyEndZ) {
+        rt.groundY = Math.max(rt.groundY, d.height);
+      }
     } else if (d.type === 'tram' && inX) {
       if (Math.abs(o.position.z) < d.halfD + 0.35 && rt.playerY >= d.height - 0.55) {
         rt.groundY = Math.max(rt.groundY, d.height);
@@ -268,9 +276,14 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
     const boardObj = rt.activeBoardTimer > 0 ? getActiveBoard() : null;
     for (const o of obstacles) {
       const d = o.userData;
-      if (d.type === 'ramp') {
+      if (d.type === 'ramp' || d.type === 'crumb') {
         const localZ = -o.position.z;
-        if (Math.abs(rt.playerX - o.position.x) < d.halfW + 0.14 && localZ < d.rampEndZ - 0.1 && localZ >= d.bodyEndZ) {
+        if (
+          !d.crumbling &&
+          Math.abs(rt.playerX - o.position.x) < d.halfW + 0.14 &&
+          localZ < d.rampEndZ - 0.1 &&
+          localZ >= d.bodyEndZ
+        ) {
           if (rt.playerY < d.height - 0.6) {
             _vImpact.set(rt.playerX, rt.playerY + 0.8, 0);
             onHit(_vImpact, false);
@@ -308,6 +321,19 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
             continue;
           }
           _vImpact.set(o.position.x, 0.8, o.position.z);
+          onHit(_vImpact, false);
+        }
+      } else if (d.type === 'pit') {
+        if (rt.playerY < d.height - 0.14) {
+          _vImpact.set(o.position.x, 0.35, o.position.z);
+          sfx.electricZap();
+          spawnBurst(_vImpact, 0x48e5ff, 12, 8.0);
+          onHit(_vImpact, false);
+        }
+      } else if (d.type === 'swing') {
+        const armOpen = d.pivot ? Math.abs(d.pivot.rotation.y) > 0.42 : false;
+        if (!armOpen && rt.playerY + playerH > d.minY && rt.playerY < d.maxY) {
+          _vImpact.set(o.position.x, 1.3, o.position.z);
           onHit(_vImpact, false);
         }
       } else if (d.type === 'high' && rt.playerY + playerH > d.minY + 0.08 && rt.playerY < d.maxY) {

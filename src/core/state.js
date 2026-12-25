@@ -13,6 +13,18 @@ export const rt = {
   prevState: 'menu',
   runMode: 'stage', // stage | endless
   currentLevel: initialLevel,
+  dailyModifier: null,
+  envWavePulse: 0,
+  nextEnvWaveAt: 185,
+  runHits: 0,
+  maxCombo: 1,
+  nearMissCount: 0,
+  nearMissStreak: 0,
+  nearMissStreakTimer: 0,
+  heroThreads: 0,
+  slowMoTimer: 0,
+  coyoteTimer: 0,
+  slideBuffer: 0,
 
   celebrateTimer: 0,
   celebrateConfettiTimer: 0,
