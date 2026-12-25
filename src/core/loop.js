@@ -843,6 +843,7 @@ export function bindControlsAndEvents() {
       save.graphicsQuality = btn.dataset.quality;
       persistSave();
       const preset = applyGraphicsQuality(save.graphicsQuality);
+      sfx.setAudioQuality(preset);
       document.querySelectorAll('[data-quality]').forEach((el) => el.classList.toggle('active', el === btn));
       const label = preset === 'high' ? 'بالا' : preset === 'medium' ? 'متوسط' : 'کم';
       showToast(`کیفیت گرافیک: ${label}`);
@@ -1023,6 +1024,36 @@ export function bindControlsAndEvents() {
     save.audioEnabled = v;
     sfx.setSfxEnabled(v);
   });
+  bindSwitch('toggle-game-only-audio', save.gameOnlyAudio, (v) => {
+    save.gameOnlyAudio = v;
+    sfx.setGameOnlyAudio(v);
+  });
+  const bindSlider = (id, valId, initial, onInput) => {
+    const el = document.getElementById(id);
+    const valEl = document.getElementById(valId);
+    if (!el || !valEl) return;
+    const pct = Math.round(initial * 100);
+    el.value = String(pct);
+    valEl.textContent = `${pct}%`;
+    el.addEventListener('input', () => {
+      const next = Number(el.value) / 100;
+      valEl.textContent = `${Math.round(next * 100)}%`;
+      onInput(next);
+      persistSave();
+    });
+  };
+  bindSlider('vol-master', 'vol-master-val', save.masterVolume, (v) => {
+    save.masterVolume = v;
+    sfx.setMasterVolume(v);
+  });
+  bindSlider('vol-music', 'vol-music-val', save.musicVolume, (v) => {
+    save.musicVolume = v;
+    sfx.setMusicVolume(v);
+  });
+  bindSlider('vol-sfx', 'vol-sfx-val', save.sfxVolume, (v) => {
+    save.sfxVolume = v;
+    sfx.setSfxVolume(v);
+  });
   bindSwitch('toggle-facing', save.flip180, (v) => {
     save.flip180 = v;
   });
@@ -1117,6 +1148,10 @@ export function bindControlsAndEvents() {
     activeSwipeId = null;
     rt.menuOrbitDragging = false;
     rt.menuOrbitIdleTimer = 2.0;
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    sfx.handleVisibility(document.hidden);
   });
 
   window.addEventListener('resize', () => {

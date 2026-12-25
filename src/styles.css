@@ -756,6 +756,34 @@ kbd {
   white-space: nowrap;
 }
 
+.audio-hint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(15, 20, 38, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 0.72rem;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+.audio-hint-pill.hidden { display: none; }
+
+.slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.audio-slider {
+  width: 100%;
+  margin-top: 6px;
+  accent-color: var(--accent-2);
+  cursor: pointer;
+}
+
 @media (max-width: 768px) {
   .desk-only { display: none !important; }
   .stat-pill { padding: 6px 9px; }

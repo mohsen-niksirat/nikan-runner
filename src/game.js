@@ -3,6 +3,7 @@
    ========================================================================= */
 
 import { save } from './data/save.js';
+import { sfx } from './systems/audio.js';
 import { setAnimationUIHooks, loadCharacter } from './core/animations.js';
 import { loadChaser } from './systems/chaser.js';
 import { loadProps } from './systems/obstacles.js';
@@ -48,7 +49,25 @@ document
 document
   .querySelectorAll('[data-quality]')
   .forEach((el) => el.classList.toggle('active', el.dataset.quality === (save.graphicsQuality || 'auto')));
-applyGraphicsQuality(save.graphicsQuality || 'auto');
+const appliedPreset = applyGraphicsQuality(save.graphicsQuality || 'auto');
+sfx.setAudioQuality(appliedPreset);
+sfx.onUnlock(() => {
+  if (dom.audioHintPill) dom.audioHintPill.classList.add('hidden');
+});
+window.addEventListener(
+  'pointerdown',
+  () => {
+    sfx.unlock();
+  },
+  { once: true, passive: true }
+);
+window.addEventListener(
+  'keydown',
+  () => {
+    sfx.unlock();
+  },
+  { once: true, passive: true }
+);
 syncMusicUI();
 
 /* ---------- Offline-First PWA Service Worker Registration ---------- */

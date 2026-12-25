@@ -81,6 +81,7 @@ const OVERLAY_TEMPLATE = `
       <h1 class="hero-title">نیکان <span>ران</span></h1>
       <p id="menu-active-stage" class="hero-sub">مرحله ۱ · شروع در غروب</p>
       <div id="menu-char-perk" class="char-perk-pill">نیکان (کودکی) · 🧲 آهنربای قوی‌تر برای خرس‌ها</div>
+      <div id="audio-hint-pill" class="audio-hint-pill">🔊 صدا با اولین لمس فعال می‌شود</div>
     </div>
 
     <button id="btn-char-prev" class="carousel-btn left" aria-label="کاراکتر قبلی">◀</button>
@@ -314,6 +315,26 @@ const OVERLAY_TEMPLATE = `
       <button id="toggle-audio" class="switch on" role="switch" aria-checked="true"><span></span></button>
     </div>
 
+    <div class="drawer-group">
+      <label class="group-label slider-head" for="vol-master">کل صدا <span id="vol-master-val" class="mono">85%</span></label>
+      <input id="vol-master" class="audio-slider" type="range" min="0" max="100" value="85" />
+    </div>
+
+    <div class="drawer-group">
+      <label class="group-label slider-head" for="vol-music">موسیقی <span id="vol-music-val" class="mono">70%</span></label>
+      <input id="vol-music" class="audio-slider" type="range" min="0" max="100" value="70" />
+    </div>
+
+    <div class="drawer-group">
+      <label class="group-label slider-head" for="vol-sfx">افکت‌ها <span id="vol-sfx-val" class="mono">85%</span></label>
+      <input id="vol-sfx" class="audio-slider" type="range" min="0" max="100" value="85" />
+    </div>
+
+    <div class="drawer-group row">
+      <label class="group-label" for="toggle-game-only-audio">صدا فقط حین بازی</label>
+      <button id="toggle-game-only-audio" class="switch" role="switch" aria-checked="false"><span></span></button>
+    </div>
+
     <div class="drawer-group row">
       <label class="group-label" for="toggle-facing">چرخش ۱۸۰° مدل</label>
       <button id="toggle-facing" class="switch" role="switch" aria-checked="false"><span></span></button>
@@ -422,6 +443,7 @@ export function mountOverlays() {
     rigStatusEl: byId('rig-status'),
     pwaBadge: byId('pwa-badge'),
     pwaStatusText: byId('pwa-status-text'),
+    audioHintPill: byId('audio-hint-pill'),
   });
 }
 
