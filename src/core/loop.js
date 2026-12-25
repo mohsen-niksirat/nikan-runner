@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { LEVELS, CHARACTER_ROSTER } from '../config.js';
-import { CHUNK_LEN, CHUNK_COUNT, POOL_SIZE, WHEEL_PRIZES } from './constants.js';
+import { CHUNK_LEN, CHUNK_COUNT, WHEEL_PRIZES } from './constants.js';
 import {
   save,
   persistSave,
@@ -29,7 +29,7 @@ import {
   finishArch,
   rainLayer,
   petalLayer,
-  burstPool,
+  particles,
   spawnBurst,
   playerRoot,
   characterAnchor,
@@ -37,10 +37,12 @@ import {
   hoverboardGroup,
   applyEquippedBoardStyle,
   jetpackGroup,
+  jetpackFlames,
   buddyGroup,
   buddyHalo,
   ghostGroup,
   playerSpot,
+  danceLight,
   sunLight,
   speedStreaks,
   sharedTime,
@@ -440,19 +442,7 @@ function animate(now) {
   }
   pPos.needsUpdate = true;
 
-  for (let i = 0; i < POOL_SIZE; i++) {
-    const m = burstPool[i];
-    if (!m.userData.active) continue;
-    m.userData.life -= dt;
-    if (m.userData.life <= 0) {
-      m.userData.active = false;
-      m.visible = false;
-      continue;
-    }
-    m.userData.v.y -= 17 * dt;
-    m.position.addScaledVector(m.userData.v, dt);
-    m.material.opacity = m.userData.life / m.userData.maxLife;
-  }
+  particles.update(dt);
 
   if (rt.state !== 'playing') sfx.updateAmbience(false, 0, 0);
   sfx.updateMusic(dt, rt.state === 'playing');
@@ -541,6 +531,9 @@ function animate(now) {
     if (rt.invulnTimer > 0) rt.invulnTimer -= dt;
     if (rt.activeBoardTimer > 0) {
       rt.activeBoardTimer -= dt;
+      if (activeBoard) {
+        particles.emitBoardTrail(rt.playerX, rt.playerY, 0, activeBoard.glowColor);
+      }
       if (rt.activeBoardTimer <= 0) {
         hoverboardGroup.visible = false;
         if (animCtx.isRigged && animCtx.animActions.run) playAnim('run', 1.0, 0.16);
@@ -552,11 +545,12 @@ function animate(now) {
     if (rt.jetpackTimer > 0) {
       rt.jetpackTimer -= dt;
       jetpackGroup.visible = true;
+      const flamePulse = 0.85 + Math.sin(now * 0.045) * 0.28 + Math.random() * 0.12;
+      for (const fl of jetpackFlames) fl.scale.set(1.0, flamePulse, 1.0);
+      particles.emitJetpackExhaust(rt.playerX, rt.playerY, 0);
       rt.jetpackCoinTimer -= dt;
       if (rt.jetpackCoinTimer <= 0) {
         spawnCoin(rt.laneIdx, -42, 4.45);
-        _vFx.set(rt.playerX, rt.playerY + 0.25, 0.3);
-        spawnBurst(_vFx, 0xffa838, 3, 4.2);
         rt.jetpackCoinTimer = 0.19;
       }
       if (rt.jetpackTimer <= 0) {
@@ -623,18 +617,22 @@ function animate(now) {
 
     rt.celebrateConfettiTimer -= dt;
     if (rt.celebrateConfettiTimer <= 0) {
-      const col = [0xffd15c, 0x48e5ff, 0xff7e57, 0x5cff9d][Math.floor(Math.random() * 4)];
-      _vFx.set(rt.playerX + (Math.random() - 0.5) * 2.2, 2.6, (Math.random() - 0.5) * 1.2);
-      spawnBurst(_vFx, col, 10, 7);
-      rt.celebrateConfettiTimer = 0.55;
+      particles.emitConfetti(rt.playerX, 2.7, 0);
+      rt.celebrateConfettiTimer = 0.48;
     }
+    // Animated party spotlight sweeping during victory dance!
+    danceLight.intensity = 3.2 + Math.sin(now * 0.008) * 1.1;
+    danceLight.position.set(rt.playerX + Math.sin(now * 0.004) * 2.4, 3.2, 2.4);
+    danceLight.color.setHSL((now * 0.00025) % 1, 0.85, 0.65);
 
     rt.celebrateTimer -= dt;
     if (rt.celebrateTimer <= 0) {
+      danceLight.intensity = 0;
       rt.state = 'gameover';
       dom.gameoverOverlay.classList.remove('hidden');
     }
   } else if (rt.state === 'menu') {
+    danceLight.intensity = 0;
     sfx.updateAmbience(false, 0, 0);
     ghostGroup.visible = false;
     buddyGroup.visible = false;

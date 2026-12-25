@@ -4,7 +4,7 @@
 
 import * as THREE from 'three';
 import { LANES, GRAVITY, JUMP_VEL } from '../core/constants.js';
-import { scene, mats, mysteryBoxMat, getPowerupMats, spawnBurst } from '../world/scene.js';
+import { scene, mats, mysteryBoxMat, getPowerupMats, spawnBurst, particles } from '../world/scene.js';
 import { save, persistSave, getActiveChar, getActiveBoard, haptic } from '../data/save.js';
 import { rt } from '../core/state.js';
 import { sfx } from './audio.js';
@@ -159,7 +159,7 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
       rt.score += computeCoinScore(rt.multiplier);
       sfx.coin(rt.multiplier);
       haptic(8);
-      spawnBurst(c.position, 0xffd15c, 7, 5);
+      particles.emitCoinPop(c.position);
       releaseCoin(c);
       coins.splice(i, 1);
       continue;

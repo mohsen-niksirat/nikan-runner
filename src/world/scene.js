@@ -7,10 +7,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { ROAD_WIDTH, CHUNK_LEN, CHUNK_COUNT, POOL_SIZE, MOODS, MOOD_ORDER } from '../core/constants.js';
+import { ROAD_WIDTH, CHUNK_LEN, CHUNK_COUNT, MOODS, MOOD_ORDER } from '../core/constants.js';
 import { save, getActiveBoard } from '../data/save.js';
 import { rt } from '../core/state.js';
 import { createSpeedStreaks, createNeonMaterial, patchWetRoadMaterial } from './shaders.js';
+import { ParticleSystem } from './particles.js';
 
 export const canvas = document.getElementById('game-canvas');
 
@@ -142,6 +143,10 @@ export const playerSpot = new THREE.PointLight(0xffdfbf, 1.65, 13, 1.5);
 playerSpot.position.set(0, 3.0, 2.0);
 scene.add(playerSpot);
 
+export const danceLight = new THREE.PointLight(0x48e5ff, 0, 12, 1.4);
+danceLight.position.set(0, 3.2, 2.6);
+scene.add(danceLight);
+
 /* ---------- Procedural PBR Textures ---------- */
 function makeWetAsphaltMaps() {
   const size = 512;
@@ -183,9 +188,9 @@ function makeWetAsphaltMaps() {
     const rx = 28 + Math.random() * 68;
     const ry = 48 + Math.random() * 110;
     const g = r.createRadialGradient(px, py, 4, px, py, Math.max(rx, ry));
-    g.addColorStop(0, 'rgba(16,16,16,0.92)');
-    g.addColorStop(0.65, 'rgba(42,42,42,0.55)');
-    g.addColorStop(1, 'rgba(150,150,150,0)');
+    g.addColorStop(0, 'rgba(54,54,54,0.92)');
+    g.addColorStop(0.65, 'rgba(84,84,84,0.55)');
+    g.addColorStop(1, 'rgba(155,155,155,0)');
     r.fillStyle = g;
     r.save();
     r.translate(px, py);
@@ -790,30 +795,10 @@ function createParticleLayer(count, size, color, spreadX, spreadY, spreadZ, opac
 export const rainLayer = createParticleLayer(340, 0.12, 0xc2ecff, 34, 18, 92, MOODS.dusk.rainOpacity);
 export const petalLayer = createParticleLayer(130, 0.24, 0xffc6d6, 38, 15, 88, MOODS.dusk.petalOpacity);
 
-/* ---------- Pooled Burst FX ---------- */
-const burstGeo = new THREE.OctahedronGeometry(0.11, 0);
-export const burstPool = [];
-for (let i = 0; i < POOL_SIZE; i++) {
-  const m = new THREE.Mesh(burstGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
-  m.visible = false;
-  m.userData = { active: false, life: 0, maxLife: 0.45, v: new THREE.Vector3() };
-  scene.add(m);
-  burstPool.push(m);
-}
-let poolCursor = 0;
-export function spawnBurst(pos, color, count = 8, speed = 6.5) {
-  for (let i = 0; i < count; i++) {
-    const m = burstPool[poolCursor];
-    poolCursor = (poolCursor + 1) % POOL_SIZE;
-    m.visible = true;
-    m.position.copy(pos);
-    m.material.color.setHex(color);
-    m.material.opacity = 1;
-    m.userData.active = true;
-    m.userData.life = 0.42;
-    m.userData.maxLife = 0.42;
-    m.userData.v.set((Math.random() - 0.5) * speed, Math.random() * speed * 0.72 + 2.0, (Math.random() - 0.5) * speed);
-  }
+/* ---------- Unified Pool-Based GPU ParticleSystem (1 Draw Call!) ---------- */
+export const particles = new ParticleSystem(scene);
+export function spawnBurst(pos, color, count = 8, speed = 6.5, shape = 0) {
+  particles.burst(pos, color, count, speed, shape);
 }
 
 /* ---------- Player, Hoverboard, Jetpack, Buddy, Ghost & Chaser Roots ---------- */
@@ -855,7 +840,8 @@ applyEquippedBoardStyle();
 
 export const jetpackGroup = new THREE.Group();
 const jpBodyMat = new THREE.MeshStandardMaterial({ color: 0x262d3d, roughness: 0.3, metalness: 0.8 });
-const jpGlowMat = new THREE.MeshBasicMaterial({ color: 0xffa838 });
+const jpGlowMat = new THREE.MeshBasicMaterial({ color: 0xffa838, transparent: true, opacity: 0.9 });
+export const jetpackFlames = [];
 for (const sx of [-0.18, 0.18]) {
   const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.62, 12), jpBodyMat);
   tank.position.set(sx, 1.08, 0.28);
@@ -863,10 +849,11 @@ for (const sx of [-0.18, 0.18]) {
   const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.16, 10), mats.steel);
   nozzle.position.set(sx, 0.72, 0.28);
   jetpackGroup.add(nozzle);
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.55, 8), jpGlowMat);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.62, 8), jpGlowMat);
   flame.rotation.x = Math.PI;
-  flame.position.set(sx, 0.42, 0.28);
+  flame.position.set(sx, 0.38, 0.28);
   jetpackGroup.add(flame);
+  jetpackFlames.push(flame);
 }
 const jpBridge = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.12), mats.neonB);
 jpBridge.position.set(0, 1.12, 0.24);
@@ -1051,6 +1038,7 @@ export function updateDynamicResolution(dt) {
     if (_drsLowStreak >= 2 && rt.drsPixelRatio > MIN_PIXEL_RATIO) {
       rt.drsPixelRatio = Math.max(MIN_PIXEL_RATIO, Number((rt.drsPixelRatio - 0.15).toFixed(2)));
       renderer.setPixelRatio(rt.drsPixelRatio);
+      particles.setPixelRatio(rt.drsPixelRatio);
       _drsLowStreak = 0;
     }
     if (fps < 36 && sunLight.castShadow) {
@@ -1065,6 +1053,7 @@ export function updateDynamicResolution(dt) {
       } else if (rt.drsPixelRatio < MAX_PIXEL_RATIO) {
         rt.drsPixelRatio = Math.min(MAX_PIXEL_RATIO, Number((rt.drsPixelRatio + 0.1).toFixed(2)));
         renderer.setPixelRatio(rt.drsPixelRatio);
+        particles.setPixelRatio(rt.drsPixelRatio);
       }
       _drsHighStreak = 0;
     }
