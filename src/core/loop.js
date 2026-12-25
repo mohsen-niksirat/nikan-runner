@@ -41,6 +41,7 @@ import {
   buddyHalo,
   ghostGroup,
   playerSpot,
+  sunLight,
   updateMood,
   applyChunkLOD,
   prepareFrustum,
@@ -648,6 +649,10 @@ function animate(now) {
   }
 
   playerSpot.position.set(rt.playerX, rt.playerY + (rt.state === 'menu' ? 2.4 : 3.0), rt.state === 'menu' ? 4.0 : 2.2);
+  // Keep tight shadow camera strictly centered on player + nearby chaser!
+  sunLight.position.set(rt.playerX + 12, 11, -24);
+  sunLight.target.position.set(rt.playerX, 0, 1.5);
+  sunLight.target.updateMatrixWorld();
 
   if (rt.state !== 'photo') {
     let targetCamX = rt.playerX * 0.62;

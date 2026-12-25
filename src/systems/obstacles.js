@@ -46,7 +46,7 @@ export function loadProps() {
     const model = gltf.scene;
     model.traverse((obj) => {
       if (obj.isMesh) {
-        obj.castShadow = true;
+        obj.castShadow = false;
         obj.receiveShadow = true;
       }
     });
@@ -60,7 +60,7 @@ export function loadProps() {
     const model = gltf.scene;
     model.traverse((obj) => {
       if (obj.isMesh) {
-        obj.castShadow = true;
+        obj.castShadow = false;
         obj.receiveShadow = true;
       }
     });

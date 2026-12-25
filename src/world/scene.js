@@ -48,7 +48,7 @@ orbit.maxDistance = 13;
 orbit.maxPolarAngle = Math.PI * 0.49;
 orbit.enabled = false;
 
-/* ---------- Atmospheric Sky Dome ---------- */
+/* ---------- Atmospheric GLSL Procedural Sky Dome (Zero Textures!) ---------- */
 export const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   depthWrite: false,
@@ -56,6 +56,9 @@ export const skyMat = new THREE.ShaderMaterial({
     uTop: { value: new THREE.Color(MOODS.dusk.skyTop) },
     uMid: { value: new THREE.Color(MOODS.dusk.skyMid) },
     uHorizon: { value: new THREE.Color(MOODS.dusk.skyHorizon) },
+    uSunColor: { value: new THREE.Color(MOODS.dusk.sunColor) },
+    uSunDir: { value: new THREE.Vector3(0.08, 0.10, -1.0).normalize() },
+    uTime: { value: 0 },
   },
   vertexShader: `
     varying vec3 vWorldPos;
@@ -69,44 +72,72 @@ export const skyMat = new THREE.ShaderMaterial({
     uniform vec3 uTop;
     uniform vec3 uMid;
     uniform vec3 uHorizon;
+    uniform vec3 uSunColor;
+    uniform vec3 uSunDir;
+    uniform float uTime;
     varying vec3 vWorldPos;
     void main() {
       vec3 dir = normalize(vWorldPos);
       float h = dir.y;
-      vec3 col = mix(uHorizon, uMid, smoothstep(-0.04, 0.22, h));
-      col = mix(col, uTop, smoothstep(0.20, 0.72, h));
-      float glow = exp(-pow(max(h + 0.02, 0.0) * 6.5, 2.0));
-      col += uHorizon * glow * 0.28;
-      float sun = pow(max(dot(dir, normalize(vec3(0.18, 0.14, -1.0))), 0.0), 48.0);
-      col += uHorizon * sun * 0.45;
+      // Rich 3-stop SHUTO sunset gradient
+      vec3 col = mix(uHorizon, uMid, smoothstep(-0.02, 0.24, h));
+      col = mix(col, uTop, smoothstep(0.18, 0.68, h));
+      // Warm atmospheric horizon band
+      float band = exp(-pow(max(h + 0.01, 0.0) * 7.2, 2.0));
+      col += mix(uHorizon, uSunColor, 0.5) * band * 0.42;
+      // Mie forward-scattering glow around low sun
+      float mu = max(dot(dir, normalize(uSunDir)), 0.0);
+      float halo = pow(mu, 10.0) * 0.48 + pow(mu, 64.0) * 0.65;
+      // Crisp stylized low-volume sunset disc with soft edge
+      float disc = smoothstep(0.9962, 0.9982, mu) * smoothstep(-0.015, 0.02, h);
+      col += uSunColor * halo + vec3(1.15, 0.92, 0.72) * disc * 1.15;
+      // Lightweight stylized cloud wisps (2-octave trig — zero texture reads!)
+      float cloudMask = smoothstep(0.05, 0.22, h) * (1.0 - smoothstep(0.28, 0.52, h));
+      if (cloudMask > 0.005) {
+        vec2 uv = dir.xz / max(h + 0.14, 0.08);
+        float w = sin(uv.x * 1.3 + uTime * 0.02) * cos(uv.y * 0.9 + 1.2);
+        w += 0.5 * sin(uv.x * 2.7 - uv.y * 1.6 + uTime * 0.03);
+        float wisp = smoothstep(0.35, 1.1, w) * cloudMask;
+        col = mix(col, mix(uMid, uSunColor, 0.68 + mu * 0.3), wisp * 0.28);
+      }
+      // Subtle twinkling high stars near zenith
+      float starMask = smoothstep(0.45, 0.78, h);
+      if (starMask > 0.01) {
+        vec2 st = floor(dir.xz * 120.0);
+        float sh = fract(sin(dot(st, vec2(12.9898, 78.233))) * 43758.5453);
+        float twinkle = 0.65 + 0.35 * sin(uTime * 1.8 + sh * 40.0);
+        col += vec3(0.85, 0.92, 1.0) * step(0.996, sh) * starMask * twinkle * 0.7;
+      }
       gl_FragColor = vec4(col, 1.0);
     }
   `,
 });
 scene.add(new THREE.Mesh(new THREE.SphereGeometry(260, 28, 18), skyMat));
 
-/* ---------- Lights ---------- */
+/* ---------- SHUTO Sunset Lights (Low Warm Key + Cool Shadow Fill + Tight Player Shadow) ---------- */
 export const hemiLight = new THREE.HemisphereLight(MOODS.dusk.hemiSky, MOODS.dusk.hemiGround, MOODS.dusk.hemiIntensity);
 scene.add(hemiLight);
 
 export const sunLight = new THREE.DirectionalLight(MOODS.dusk.sunColor, MOODS.dusk.sunIntensity);
-sunLight.position.set(16, 26, 12);
+sunLight.position.set(12, 11, -24); // Low sunset key light down the avenue
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(512, 512);
+// Tight frustum strictly covering player + nearby chaser for razor-sharp cheap shadows!
 sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 75;
-sunLight.shadow.camera.left = -16;
-sunLight.shadow.camera.right = 16;
-sunLight.shadow.camera.top = 24;
-sunLight.shadow.camera.bottom = -18;
-sunLight.shadow.bias = -0.0005;
+sunLight.shadow.camera.far = 48;
+sunLight.shadow.camera.left = -7.5;
+sunLight.shadow.camera.right = 7.5;
+sunLight.shadow.camera.top = 9.0;
+sunLight.shadow.camera.bottom = -7.5;
+sunLight.shadow.bias = -0.0007;
 scene.add(sunLight);
+scene.add(sunLight.target);
 
 export const rimLight = new THREE.DirectionalLight(MOODS.dusk.rimColor, MOODS.dusk.rimIntensity);
-rimLight.position.set(-14, 10, -24);
+rimLight.position.set(-14, 9, -20);
 scene.add(rimLight);
 
-export const playerSpot = new THREE.PointLight(0xfff0dc, 1.5, 12, 1.6);
+export const playerSpot = new THREE.PointLight(0xffdfbf, 1.65, 13, 1.5);
 playerSpot.position.set(0, 3.0, 2.0);
 scene.add(playerSpot);
 
@@ -219,14 +250,23 @@ function makeFacadeTextures(variant) {
       const wy = ry * ch + 4;
       const ww = cw - 8;
       const wh = ch - 8;
-      ctx.fillStyle = lit ? '#364a66' : '#131926';
+      ctx.fillStyle = lit ? '#3a4f70' : '#101624';
       ctx.fillRect(wx, wy, ww, wh);
       if (lit) {
-        const warm = Math.random() > 0.35;
-        const a = (0.35 + Math.random() * 0.6).toFixed(2);
-        em.fillStyle = warm ? `rgba(255, 224, 178, ${a})` : `rgba(170, 228, 255, ${a})`;
+        // Multi-color SHUTO neon window variety (warm amber, cyan, soft coral, mint)
+        const tintPick = Math.random();
+        const a = (0.42 + Math.random() * 0.58).toFixed(2);
+        if (tintPick < 0.50) em.fillStyle = `rgba(255, 206, 148, ${a})`;
+        else if (tintPick < 0.78) em.fillStyle = `rgba(110, 232, 255, ${a})`;
+        else if (tintPick < 0.92) em.fillStyle = `rgba(255, 122, 178, ${a})`;
+        else em.fillStyle = `rgba(128, 255, 208, ${a})`;
         em.fillRect(wx, wy, ww, wh);
       }
+    }
+    // Occasional glowing horizontal neon floor strip / lobby ribbon
+    if (ry === rows - 2 || (variant === 0 && ry === Math.floor(rows * 0.35))) {
+      em.fillStyle = variant === 1 ? 'rgba(72, 229, 255, 0.85)' : 'rgba(255, 130, 92, 0.85)';
+      em.fillRect(0, ry * ch + ch - 4, 256, 3);
     }
   }
 
@@ -458,6 +498,15 @@ export const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
 export const distantGroup = new THREE.Group();
+const winBeaconGeo = new THREE.PlaneGeometry(1.1, 0.55);
+const winBeaconMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+const SKYLINE_LIGHTS = 180;
+const skylineWinInst = new THREE.InstancedMesh(winBeaconGeo, winBeaconMat, SKYLINE_LIGHTS);
+const _dummy = new THREE.Object3D();
+const _wCol = new THREE.Color();
+const neonPalette = [0xffb470, 0x48e5ff, 0xff6ea8, 0x80ffd9];
+let _wIdx = 0;
+
 for (let i = 0; i < 30; i++) {
   const angle = (i / 30) * Math.PI * 2;
   const radius = 105 + (i % 3) * 18;
@@ -465,9 +514,32 @@ for (let i = 0; i < 30; i++) {
   const h = 34 + ((i * 19) % 58);
   const d = 12 + ((i * 5) % 9);
   const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats.roof);
-  tower.position.set(Math.cos(angle) * radius, h * 0.5 - 6, Math.sin(angle) * radius - 60);
+  const tx = Math.cos(angle) * radius;
+  const tz = Math.sin(angle) * radius - 60;
+  tower.position.set(tx, h * 0.5 - 6, tz);
   distantGroup.add(tower);
+
+  // Add 6 InstancedMesh glowing skyline window/beacon markers per distant tower (1 draw call total!)
+  for (let j = 0; j < 6 && _wIdx < SKYLINE_LIGHTS; j++) {
+    const faceX = tx - Math.cos(angle) * (w * 0.54);
+    const faceZ = tz - Math.sin(angle) * (d * 0.54);
+    _dummy.position.set(
+      faceX + (Math.random() - 0.5) * (w * 0.5),
+      6 + Math.random() * (h - 10),
+      faceZ + (Math.random() - 0.5) * (d * 0.5)
+    );
+    _dummy.lookAt(0, _dummy.position.y, 0);
+    _dummy.scale.set(1.2 + Math.random() * 2.2, 0.8 + Math.random() * 0.9, 1);
+    _dummy.updateMatrix();
+    skylineWinInst.setMatrixAt(_wIdx, _dummy.matrix);
+    _wCol.setHex(neonPalette[(_wIdx + i) % neonPalette.length]);
+    skylineWinInst.setColorAt(_wIdx, _wCol);
+    _wIdx += 1;
+  }
 }
+skylineWinInst.instanceMatrix.needsUpdate = true;
+if (skylineWinInst.instanceColor) skylineWinInst.instanceColor.needsUpdate = true;
+distantGroup.add(skylineWinInst);
 scene.add(distantGroup);
 
 function buildTree(x, z) {
@@ -858,6 +930,8 @@ export function updateMood(dt, onZoneChange) {
   lerpColor(skyMat.uniforms.uTop.value, target.skyTop, a);
   lerpColor(skyMat.uniforms.uMid.value, target.skyMid, a);
   lerpColor(skyMat.uniforms.uHorizon.value, target.skyHorizon, a);
+  lerpColor(skyMat.uniforms.uSunColor.value, target.sunColor, a);
+  skyMat.uniforms.uTime.value += dt;
   lerpColor(scene.fog.color, target.fogColor, a);
   scene.fog.density += (target.fogDensity - scene.fog.density) * a;
   lerpColor(sunLight.color, target.sunColor, a);
