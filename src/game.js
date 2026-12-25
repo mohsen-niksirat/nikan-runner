@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { LEVELS, CHARACTER_ROSTER, HOVERBOARDS, UPGRADES, MISSIONS } from './config.js';
+import { LEVELS, CHARACTER_ROSTER, HOVERBOARDS, DANCES, UPGRADES, MISSIONS } from './config.js';
 
 /* =========================================================================
    NIKAN RUN v2 — Offline-First iPhone PWA · Rigged Dual-Anim · Realistic PBR
@@ -173,6 +173,8 @@ function loadSave() {
       flip180: !!parsed.flip180,
       ownedBoards: Array.isArray(parsed.ownedBoards) && parsed.ownedBoards.length ? parsed.ownedBoards : ['cyber'],
       equippedBoard: parsed.equippedBoard || 'cyber',
+      ownedDances: Array.isArray(parsed.ownedDances) && parsed.ownedDances.length ? parsed.ownedDances : ['default'],
+      equippedDance: parsed.equippedDance || 'default',
       boardStock: typeof parsed.boardStock === 'number' ? parsed.boardStock : 2,
       upgrades: parsed.upgrades || { magnet: 1, sneakers: 1, board: 1 },
       stats: parsed.stats || { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
@@ -196,6 +198,8 @@ function loadSave() {
       flip180: false,
       ownedBoards: ['cyber'],
       equippedBoard: 'cyber',
+      ownedDances: ['default'],
+      equippedDance: 'default',
       boardStock: 2,
       upgrades: { magnet: 1, sneakers: 1, board: 1 },
       stats: { totalCollected: 0, boardsUsed: 0, totalDistance: 0, boxesOpened: 0 },
@@ -254,6 +258,56 @@ function haptic(pattern = 14) {
 
 function getActiveBoard() {
   return HOVERBOARDS.find((b) => b.id === save.equippedBoard) || HOVERBOARDS[0];
+}
+
+const sharedDanceCache = new Map();
+function filterClipForModel(clip, model) {
+  const validNames = new Set();
+  model.traverse((obj) => { if (obj.name) validNames.add(obj.name); });
+  const kept = clip.tracks.filter((tr) => {
+    const nodeName = tr.name.split('.')[0];
+    return validNames.has(nodeName);
+  });
+  return new THREE.AnimationClip(clip.name, clip.duration, kept);
+}
+
+function applySelectedDance(onReady) {
+  const danceMeta = DANCES.find((d) => d.id === save.equippedDance) || DANCES[0];
+  if (!mixer || !characterModel) return;
+  if (!danceMeta.url) {
+    const ch = getActiveChar();
+    const cached = characterCache.get(ch.id);
+    if (cached && cached.clips.dance) {
+      const act = mixer.clipAction(cached.clips.dance);
+      act.enabled = false;
+      animActions.dance = act;
+    }
+    if (onReady) onReady();
+    return;
+  }
+  const mountClip = (rawClip) => {
+    if (!mixer || !characterModel) return;
+    const clean = filterClipForModel(rawClip, characterModel);
+    if (animActions.dance) {
+      if (activeAction === animActions.dance) activeAction = null;
+      animActions.dance.stop();
+    }
+    const act = mixer.clipAction(clean);
+    act.enabled = false;
+    animActions.dance = act;
+    if (onReady) onReady();
+  };
+  if (sharedDanceCache.has(danceMeta.id)) {
+    mountClip(sharedDanceCache.get(danceMeta.id));
+  } else {
+    sharedLoader.load(danceMeta.url, (g) => {
+      if (g.animations && g.animations.length > 0) {
+        const clip = g.animations[0].clone();
+        sharedDanceCache.set(danceMeta.id, clip);
+        mountClip(clip);
+      }
+    });
+  }
 }
 
 const save = loadSave();
@@ -1584,6 +1638,7 @@ function mountCachedCharacter(activeChar, entry, isSwap, token) {
     playAnim(initialAnim, initialAnim === 'walk' ? 1.08 : 1.0, 0.05);
     rigStatusEl.textContent = `${activeChar.name}: ${Object.keys(animActions).length} انیمیشن (آماده ✓)`;
     ensureMissingClips(activeChar, entry, token);
+    if (save.equippedDance && save.equippedDance !== 'default') applySelectedDance();
   } else {
     isRigged = false;
   }
@@ -2303,6 +2358,47 @@ function renderShop() {
       showToast(`${u.name} ارتقا یافت!`);
     });
   });
+
+  // Render Cross-Character Victory Dances Shop!
+  const dGrid = document.getElementById('dances-grid');
+  if (dGrid) {
+    dGrid.innerHTML = DANCES.map((d) => {
+      const owned = save.ownedDances.includes(d.id);
+      const eq = save.equippedDance === d.id;
+      const btn = eq
+        ? `<button class="shop-btn done" disabled>انتخاب شده ✓</button>`
+        : owned
+          ? `<button class="shop-btn ghost" data-eq-dance="${d.id}">استفاده</button>`
+          : `<button class="shop-btn" data-buy-dance="${d.id}">خرید (🐻 ${d.price})</button>`;
+      return `<div class="shop-row"><div><h4>${d.name}</h4><p>${d.desc}</p></div>${btn}</div>`;
+    }).join('');
+
+    dGrid.querySelectorAll('[data-eq-dance]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        save.equippedDance = btn.dataset.eqDance;
+        persistSave();
+        applySelectedDance();
+        renderShop();
+        showToast('رقص پیروزی تغییر کرد! 💃');
+      });
+    });
+    dGrid.querySelectorAll('[data-buy-dance]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = DANCES.find((x) => x.id === btn.dataset.buyDance);
+        if (!d || save.totalCoins < d.price) return showToast('سکه کافی نداری!');
+        save.totalCoins -= d.price;
+        save.ownedDances.push(d.id);
+        save.equippedDance = d.id;
+        persistSave();
+        applySelectedDance();
+        syncMenuStats();
+        renderShop();
+        sfx.win();
+        haptic([20, 30, 20]);
+        showToast(`رقص «${d.name}» برای همه کاراکترها باز شد! 💃`);
+      });
+    });
+  }
 }
 
 function renderMissions() {
@@ -2726,9 +2822,6 @@ function triggerHit(impactPos, fatal = false) {
 }
 
 function togglePause() {
-  if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
-  sfx.updateMusic(dt, state === 'playing');
-
   if (state === 'playing') {
     state = 'paused';
     pauseOverlay.classList.remove('hidden');
@@ -2758,9 +2851,6 @@ function exitPhotoMode() {
   orbit.enabled = false;
   photoBar.classList.add('hidden');
   state = prevState === 'playing' ? 'playing' : 'menu';
-  if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
-  sfx.updateMusic(dt, state === 'playing');
-
   if (state === 'playing') {
     hud.classList.remove('hidden');
     touchControls.classList.toggle('hidden', !save.showTouchPad);
@@ -3808,9 +3898,6 @@ window.addEventListener('popstate', () => {
     exitPhotoMode();
     return pushGuardState();
   }
-  if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
-  sfx.updateMusic(dt, state === 'playing');
-
   if (state === 'playing') {
     togglePause();
     return pushGuardState();

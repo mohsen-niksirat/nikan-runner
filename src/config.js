@@ -173,6 +173,13 @@ export const HOVERBOARDS = [
   },
 ];
 
+export const DANCES = [
+  { id: 'default', name: 'رقص اختصاصی کاراکتر', desc: 'انیمیشن اصلی همان کاراکتر', price: 0, url: null },
+  { id: 'arm_shuffle', name: 'Arm Circle Shuffle', desc: 'رقص شاد چرخش دست (نیکان)', price: 120, url: './assets/nikan_dance.glb' },
+  { id: 'shake_it_off', name: 'Shake It Off', desc: 'رقص پرانرژی (ریحانه / فرشته / یاسر)', price: 220, url: './assets/reyhaneh_dance.glb' },
+  { id: 'hip_hop', name: 'Hip-Hop Dance 2', desc: 'رقص حرفه‌ای هیپ‌هاپ (امین)', price: 320, url: './assets/amin_dance.glb' },
+];
+
 export const UPGRADES = [
   { id: 'magnet', name: 'آهنربا', desc: 'مدت جذب خودکار سکه‌ها', basePrice: 80, stepPrice: 65, maxLevel: 5 },
   { id: 'sneakers', name: 'کفش پرش بلند', desc: 'مدت پرش‌های بلندتر', basePrice: 80, stepPrice: 65, maxLevel: 5 },
