@@ -501,17 +501,17 @@ class SoundFX {
 }
 const sfx = new SoundFX();
 
-/* ---------- Three.js Renderer + Realistic Environment Reflections ---------- */
+/* ---------- Three.js Renderer + Optimized High-FPS WebGL Config ---------- */
 const renderer = new THREE.WebGLRenderer({
   canvas,
-  antialias: true,
-  preserveDrawingBuffer: true,
+  antialias: (window.devicePixelRatio || 1) <= 1.6,
+  preserveDrawingBuffer: false, // Huge FPS win! We render right before toDataURL in Photo Mode.
   powerPreference: 'high-performance',
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap; // Much faster than PCFSoftShadowMap!
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -582,7 +582,7 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(MOODS.dusk.sunColor, MOODS.dusk.sunIntensity);
 sunLight.position.set(16, 26, 12);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
+sunLight.shadow.mapSize.set(512, 512);
 sunLight.shadow.camera.near = 2;
 sunLight.shadow.camera.far = 75;
 sunLight.shadow.camera.left = -16;
@@ -1202,20 +1202,38 @@ function createParticleLayer(count, size, color, spreadX, spreadY, spreadZ, opac
 const rainLayer = createParticleLayer(340, 0.12, 0xc2ecff, 34, 18, 92, MOODS.dusk.rainOpacity);
 const petalLayer = createParticleLayer(130, 0.24, 0xffc6d6, 38, 15, 88, MOODS.dusk.petalOpacity);
 
-/* ---------- Burst FX ---------- */
-const bursts = [];
+/* ---------- Pooled Burst FX (Zero GC / Zero Shader Stutter!) ---------- */
+const POOL_SIZE = 72;
 const burstGeo = new THREE.OctahedronGeometry(0.11, 0);
-function spawnBurst(pos, color, count = 10, speed = 7) {
-  const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 });
-  const items = [];
+const burstPool = [];
+for (let i = 0; i < POOL_SIZE; i++) {
+  const m = new THREE.Mesh(
+    burstGeo,
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 })
+  );
+  m.visible = false;
+  m.userData = { active: false, life: 0, maxLife: 0.45, v: new THREE.Vector3() };
+  scene.add(m);
+  burstPool.push(m);
+}
+let poolCursor = 0;
+function spawnBurst(pos, color, count = 8, speed = 6.5) {
   for (let i = 0; i < count; i++) {
-    const m = new THREE.Mesh(burstGeo, mat);
+    const m = burstPool[poolCursor];
+    poolCursor = (poolCursor + 1) % POOL_SIZE;
+    m.visible = true;
     m.position.copy(pos);
-    const v = new THREE.Vector3((Math.random() - 0.5) * speed, Math.random() * speed * 0.78 + 2.2, (Math.random() - 0.5) * speed);
-    scene.add(m);
-    items.push({ m, v });
+    m.material.color.setHex(color);
+    m.material.opacity = 1;
+    m.userData.active = true;
+    m.userData.life = 0.42;
+    m.userData.maxLife = 0.42;
+    m.userData.v.set(
+      (Math.random() - 0.5) * speed,
+      Math.random() * speed * 0.72 + 2.0,
+      (Math.random() - 0.5) * speed
+    );
   }
-  bursts.push({ items, mat, life: 0.5 });
 }
 
 /* ---------- Player & Dual-Animation Rigged Character Pipeline ---------- */
@@ -1886,10 +1904,10 @@ function spawnCoin(lane, z, y = 1.02) {
 }
 
 function getProgressionSpeed(atDistance = distance) {
-  // General progression speed of the game (ignores momentary stumble/slowdown!)
-  const maxSpd = runMode === 'stage' ? currentLevel.maxSpeed : 42;
-  const baseSpd = runMode === 'stage' ? currentLevel.baseSpeed : 19;
-  return Math.min(maxSpd, baseSpd + Math.max(0, atDistance) * 0.02);
+  // Balanced, smooth, human-readable progression speed (ignores momentary stumble/slowdown!)
+  const maxSpd = runMode === 'stage' ? currentLevel.maxSpeed : 27.5;
+  const baseSpd = runMode === 'stage' ? currentLevel.baseSpeed : 16.5;
+  return Math.min(maxSpd, baseSpd + Math.max(0, atDistance) * 0.0055);
 }
 
 function spawnCoinLine(lane, startZ, count, spacing = 2.0, arc = false, baseY = 1.02) {
@@ -1982,9 +2000,9 @@ function spawnPattern(z) {
       const tram = makeCyberTram();
       tram.position.set(LANES[shuffled[i]], 0, z);
       // Oncoming moving cyber-tram for genuine urgency (at most 1 per row!)
-      if (allowMoving && i === 0 && Math.random() > 0.52) {
-        tram.userData.oncomingSpeed = 11.5 + Math.random() * 4.5;
-        tram.position.z = z - 12;
+      if (allowMoving && i === 0 && Math.random() > 0.58) {
+        tram.userData.oncomingSpeed = 5.5 + Math.random() * 3.0;
+        tram.position.z = z - 10;
       }
       scene.add(tram);
       obstacles.push(tram);
@@ -2442,7 +2460,7 @@ function startRun(mode = runMode) {
   distance = 0;
   score = 0;
   runCoins = 0;
-  speed = runMode === 'stage' ? currentLevel.baseSpeed : 19;
+  speed = runMode === 'stage' ? currentLevel.baseSpeed : 16.5;
   comboTimer = 0;
   multiplier = 1;
   laneIdx = 1;
@@ -2698,20 +2716,30 @@ function returnToMenu() {
   if (isRigged && animActions.walk) playAnim('walk', 1.08, 0.25);
 }
 
-/* ---------- HUD Sync ---------- */
+/* ---------- HUD Sync (Dirty-Checked to Eliminate 60fps DOM Thrashing!) ---------- */
+let _lastScoreStr = '';
+let _lastCoinsVal = -1;
+let _lastPuHtml = '';
+let _lastDistStr = '';
+let _lastMult = -1;
 function updateHUD() {
-  hudScore.textContent = String(Math.floor(score)).padStart(5, '0');
-  hudCoins.textContent = runCoins;
-  if (comboTimer > 0 && multiplier > 1) {
-    hudCombo.classList.remove('hidden');
+  const scoreStr = String(Math.floor(score)).padStart(5, '0');
+  if (scoreStr !== _lastScoreStr) { _lastScoreStr = scoreStr; hudScore.textContent = scoreStr; }
+  if (runCoins !== _lastCoinsVal) { _lastCoinsVal = runCoins; hudCoins.textContent = runCoins; }
+  const showCombo = comboTimer > 0 && multiplier > 1;
+  if (multiplier !== _lastMult || hudCombo.classList.contains('hidden') === showCombo) {
+    _lastMult = multiplier;
+    hudCombo.classList.toggle('hidden', !showCombo);
     hudMultiplier.textContent = multiplier;
-  } else {
-    hudCombo.classList.add('hidden');
   }
   if (runMode === 'stage') {
     const pct = Math.min(100, (distance / currentLevel.targetDistance) * 100);
-    hudStageFill.style.width = `${pct.toFixed(1)}%`;
-    hudDistGoal.textContent = `${Math.floor(distance)} / ${currentLevel.targetDistance}m`;
+    const distStr = `${Math.floor(distance)} / ${currentLevel.targetDistance}m`;
+    if (distStr !== _lastDistStr) {
+      _lastDistStr = distStr;
+      hudStageFill.style.width = `${pct.toFixed(1)}%`;
+      hudDistGoal.textContent = distStr;
+    }
   }
   const chips = [];
   if (chaserAlertTimer > 0) chips.push(`<span class="pu-chip" style="border-color:#ff4f6d;color:#ff8ea3">⚔️ تعقیب ${Math.ceil(chaserAlertTimer)}s</span>`);
@@ -2719,8 +2747,12 @@ function updateHUD() {
   if (activeBoardTimer > 0) chips.push(`<span class="pu-chip">🛹 ${Math.ceil(activeBoardTimer)}s</span>`);
   if (magnetTimer > 0) chips.push(`<span class="pu-chip">🧲 ${Math.ceil(magnetTimer)}s</span>`);
   if (sneakerTimer > 0) chips.push(`<span class="pu-chip">👟 ${Math.ceil(sneakerTimer)}s</span>`);
-  powerupStrip.innerHTML = chips.join('');
-  speedLines.style.opacity = state === 'playing' ? Math.max(0, Math.min(0.6, (speed - 28) / 18)).toFixed(2) : '0';
+  const puHtml = chips.join('');
+  if (puHtml !== _lastPuHtml) {
+    _lastPuHtml = puHtml;
+    powerupStrip.innerHTML = puHtml;
+  }
+  speedLines.style.opacity = state === 'playing' ? Math.max(0, Math.min(0.28, (speed - 22) / 14)).toFixed(2) : '0';
 }
 
 /* ---------- Main Loop ---------- */
@@ -2777,21 +2809,19 @@ function animate(now) {
   }
   pPos.needsUpdate = true;
 
-  // Burst FX
-  for (let i = bursts.length - 1; i >= 0; i--) {
-    const b = bursts[i];
-    b.life -= dt;
-    b.mat.opacity = Math.max(0, b.life / 0.5);
-    b.items.forEach((it) => {
-      it.v.y -= 18 * dt;
-      it.m.position.addScaledVector(it.v, dt);
-      it.m.rotation.x += 5 * dt;
-    });
-    if (b.life <= 0) {
-      b.items.forEach((it) => scene.remove(it.m));
-      b.mat.dispose();
-      bursts.splice(i, 1);
+  // Pooled Burst FX update (zero allocations!)
+  for (let i = 0; i < POOL_SIZE; i++) {
+    const m = burstPool[i];
+    if (!m.userData.active) continue;
+    m.userData.life -= dt;
+    if (m.userData.life <= 0) {
+      m.userData.active = false;
+      m.visible = false;
+      continue;
     }
+    m.userData.v.y -= 17 * dt;
+    m.position.addScaledVector(m.userData.v, dt);
+    m.material.opacity = m.userData.life / m.userData.maxLife;
   }
 
   if (state !== 'playing') sfx.updateAmbience(false, 0, 0);
@@ -2800,13 +2830,13 @@ function animate(now) {
   if (state === 'playing') {
     const activeBoard = activeBoardTimer > 0 ? getActiveBoard() : null;
     const normalSpd = getProgressionSpeed(distance);
-    const boardBoost = activeBoard && activeBoard.id === 'volt' ? 1.18 : 1.0;
-    const jetBoost = jetpackTimer > 0 ? 1.25 : 1.0;
+    const boardBoost = activeBoard && activeBoard.id === 'volt' ? 1.08 : 1.0;
+    const jetBoost = jetpackTimer > 0 ? 1.12 : 1.0;
     if (slowdownTimer > 0) {
       slowdownTimer -= dt;
-      speed = Math.max(12.5, normalSpd * 0.62);
+      speed = Math.max(11.5, normalSpd * 0.65);
     } else {
-      speed += (normalSpd * boardBoost * jetBoost - speed) * (1 - Math.exp(-dt * 3.5));
+      speed += (normalSpd * boardBoost * jetBoost - speed) * (1 - Math.exp(-dt * 3.0));
     }
     distance += speed * dt;
     save.stats.totalDistance = (save.stats.totalDistance || 0) + speed * dt;
@@ -2834,12 +2864,12 @@ function animate(now) {
 
     // Music sequencer handles groove cleanly without white-noise hiss or overlapping beat ticks!
 
-    // Wet-asphalt sneaker splash droplets while sprinting on ground
+    // Wet-asphalt sneaker splash droplets while sprinting on ground (light cadence for silky FPS)
     if (playerY <= groundY + 0.08 && !isSliding && groundY === 0) {
       footSplashTimer -= dt;
       if (footSplashTimer <= 0) {
-        spawnBurst(new THREE.Vector3(playerX + (Math.random() - 0.5) * 0.32, 0.08, 0.2), 0xa8e4ff, 2, 2.8);
-        footSplashTimer = 0.14;
+        spawnBurst(new THREE.Vector3(playerX + (Math.random() - 0.5) * 0.28, 0.08, 0.2), 0xa8e4ff, 2, 2.4);
+        footSplashTimer = 0.24;
       }
     }
 
@@ -3169,7 +3199,7 @@ function animate(now) {
     let targetLookX = playerX * 0.45;
     let targetLookY = playerY + 1.35;
     let targetLookZ = -7;
-    let targetFov = 58 + (state === 'playing' ? ((speed - 17) / 25) * 10 : 0);
+    let targetFov = 56 + (state === 'playing' ? Math.min(4.5, ((speed - 16) / 14) * 4.5) : 0);
 
     if (state === 'celebrate') {
       targetCamX = playerX + Math.sin(now * 0.0012) * 1.1;
@@ -3212,8 +3242,8 @@ function animate(now) {
 
     if (shakeTimer > 0) {
       shakeTimer -= dt;
-      targetCamX += (Math.random() - 0.5) * 0.4;
-      targetCamY += (Math.random() - 0.5) * 0.25;
+      targetCamX += (Math.random() - 0.5) * 0.18;
+      targetCamY += (Math.random() - 0.5) * 0.12;
     }
 
     if (camSweepTimer > 0 && state === 'playing') {

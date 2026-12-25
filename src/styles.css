@@ -1,7 +1,7 @@
 :root {
   --bg: #0b0e18;
-  --surface: rgba(12, 16, 28, 0.62);
-  --surface-strong: rgba(11, 15, 26, 0.88);
+  --surface: rgba(12, 16, 28, 0.78);
+  --surface-strong: rgba(11, 15, 26, 0.92);
   --border: rgba(255, 255, 255, 0.14);
   --border-hi: rgba(255, 255, 255, 0.28);
   --ink: #f6f8ff;
@@ -77,10 +77,8 @@ html, body {
   inset: 0;
   pointer-events: none;
   opacity: 0;
-  background: repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,0.065) 0deg 0.4deg, transparent 0.4deg 14deg);
-  mask-image: radial-gradient(circle at 50% 50%, transparent 48%, black 88%);
-  -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent 48%, black 88%);
-  transition: opacity 0.35s ease;
+  background: radial-gradient(circle at 50% 50%, transparent 62%, rgba(72, 229, 255, 0.08) 100%);
+  transition: opacity 0.45s ease;
   z-index: 2;
 }
 
@@ -169,8 +167,8 @@ html, body {
   border-radius: 999px;
   background: var(--surface);
   border: 1px solid var(--border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 .stat-pill.primary .stat-value { font-size: 0.96rem; font-weight: 700; }
 .stat-pill.coins { color: var(--gold); border-color: rgba(255,204,77,0.3); }
@@ -187,8 +185,8 @@ html, body {
   border-radius: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 .stage-meta {
   display: flex;
@@ -256,8 +254,8 @@ html, body {
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   transition: transform 0.12s ease, border-color 0.2s ease;
 }
 .icon-btn:active { transform: scale(0.9); }
@@ -388,8 +386,8 @@ html, body {
   font-family: var(--font-fa);
   font-size: 0.74rem;
   font-weight: 600;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   cursor: pointer;
 }
 .tab-chip:active { transform: scale(0.94); }
@@ -420,8 +418,8 @@ html, body {
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--ink);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 .btn-primary.small, .btn-ghost.small { padding: 8px 14px; font-size: 0.8rem; border-radius: 10px; }
 .btn-primary.full, .btn-ghost.full { width: 100%; }
@@ -711,8 +709,8 @@ kbd {
   color: var(--accent-2);
   font-size: 0.95rem;
   font-weight: 700;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   cursor: pointer;
 }
 .dpad {
@@ -752,8 +750,8 @@ kbd {
   border-radius: 999px;
   background: var(--surface-strong);
   border: 1px solid var(--border-hi);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   font-size: 0.84rem;
   white-space: nowrap;
 }
