@@ -351,6 +351,11 @@ const OVERLAY_TEMPLATE = `
       <input id="vol-sfx" class="audio-slider" type="range" min="0" max="100" value="85" />
     </div>
 
+    <div class="drawer-group">
+      <label class="group-label slider-head" for="swipe-threshold">حساسیت سوایپ <span id="swipe-threshold-val" class="mono">22px</span></label>
+      <input id="swipe-threshold" class="audio-slider" type="range" min="14" max="44" value="22" />
+    </div>
+
     <div class="drawer-group row">
       <label class="group-label" for="toggle-game-only-audio">صدا فقط حین بازی</label>
       <button id="toggle-game-only-audio" class="switch" role="switch" aria-checked="false"><span></span></button>
@@ -898,6 +903,8 @@ export function updateHUD(chaserAlertTimer) {
   if (rt.activeBoardTimer > 0) chips.push(`<span class="pu-chip">🛹 ${Math.ceil(rt.activeBoardTimer)}s</span>`);
   if (rt.magnetTimer > 0) chips.push(`<span class="pu-chip">🧲 ${Math.ceil(rt.magnetTimer)}s</span>`);
   if (rt.sneakerTimer > 0) chips.push(`<span class="pu-chip">👟 ${Math.ceil(rt.sneakerTimer)}s</span>`);
+  if (rt.nearMissStreak >= 2 && rt.nearMissStreakTimer > 0)
+    chips.push(`<span class="pu-chip" style="border-color:#ffd15c;color:#ffd15c">⚡ ×${rt.nearMissStreak}</span>`);
   const puHtml = chips.join('');
   if (puHtml !== _lastPuHtml) {
     _lastPuHtml = puHtml;

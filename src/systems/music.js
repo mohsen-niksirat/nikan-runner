@@ -23,6 +23,7 @@ export class ReactiveMusicEngine {
     this.mood = 'dusk';
     this.quality = 'high'; // high | medium | low
     this.speed = 16;
+    this.timeScale = 1.0;
     this.layerParams = resolveAudioLayer({ gameState: 'menu' });
 
     this.timerId = null;
@@ -196,7 +197,16 @@ export class ReactiveMusicEngine {
     }
   }
 
-  updateContext({ mood, speed, gameState, chaserAlertTimer, activeBoardTimer, jetpackTimer, gameOnlyAudio }) {
+  updateContext({
+    mood,
+    speed,
+    timeScale = 1.0,
+    gameState,
+    chaserAlertTimer,
+    activeBoardTimer,
+    jetpackTimer,
+    gameOnlyAudio,
+  }) {
     if (mood && mood !== this.mood) {
       this.mood = mood;
       const nextTheme = resolveChapterTheme(mood, this.trackId);
@@ -205,6 +215,7 @@ export class ReactiveMusicEngine {
       }
     }
     if (Number.isFinite(speed)) this.speed = speed;
+    if (Number.isFinite(timeScale)) this.timeScale = Math.max(0.42, Math.min(1.15, timeScale));
     this.layerParams = resolveAudioLayer({
       gameState,
       chaserAlertTimer,
@@ -223,7 +234,8 @@ export class ReactiveMusicEngine {
     const tau = lp.layer === 'chase' ? 0.22 : 0.36; // ~0.5s smooth automation
 
     this.layerGain.gain.setTargetAtTime(off ? 0 : lp.musicGain, t, tau);
-    this.masterFilter.frequency.setTargetAtTime(lp.musicFilterHz, t, tau);
+    const filterDip = this.timeScale < 0.9 ? 0.52 + 0.48 * this.timeScale : 1.0;
+    this.masterFilter.frequency.setTargetAtTime(lp.musicFilterHz * filterDip, t, tau);
     this.padBus.gain.setTargetAtTime(lp.padGain, t, tau);
     this.bassBus.gain.setTargetAtTime(lp.bassGain, t, tau);
     this.drumBus.gain.setTargetAtTime(lp.drumGain, t, tau);
@@ -234,7 +246,7 @@ export class ReactiveMusicEngine {
 
   tick() {
     if (!this.ctx || this.ctx.state !== 'running' || this.trackId === 'off') return;
-    const bpm = computeTempoForSpeed(this.activeTheme.baseBpm, this.speed);
+    const bpm = computeTempoForSpeed(this.activeTheme.baseBpm, this.speed) * this.timeScale;
     const stepDur = 60 / bpm / 2; // 8th-note grid
     const res = computeLookaheadSteps(
       this.nextStepTime,

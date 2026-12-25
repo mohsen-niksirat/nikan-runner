@@ -468,8 +468,15 @@ let lastTime = null;
 function animate(now) {
   requestAnimationFrame(animate);
   const rawDt = lastTime === null ? 0 : (now - lastTime) / 1000;
-  const dt = Math.max(0, Math.min(rawDt, 0.05));
+  const realDt = Math.max(0, Math.min(rawDt, 0.05));
   lastTime = now;
+
+  let timeScale = 1.0;
+  if (rt.state === 'playing' && rt.slowMoTimer > 0) {
+    rt.slowMoTimer = Math.max(0, rt.slowMoTimer - realDt);
+    timeScale = GAMEPLAY_BALANCE.heroSlowMoScale;
+  }
+  const dt = realDt * timeScale;
 
   updateMood(dt, setZoneBadge);
   if (animCtx.mixer && rt.state !== 'paused') animCtx.mixer.update(dt);
@@ -524,6 +531,7 @@ function animate(now) {
   sfx.updateMusicContext(now, {
     mood: save.moodMode !== 'auto' ? save.moodMode : rt.currentLevel.mood,
     speed: rt.speed,
+    timeScale,
     gameState: rt.state,
     chaserAlertTimer: chaserState.alertTimer,
     activeBoardTimer: rt.activeBoardTimer,
@@ -875,7 +883,7 @@ function animate(now) {
   } else {
     speedStreaks.mesh.visible = false;
   }
-  updateDynamicResolution(dt);
+  updateDynamicResolution(realDt);
   postfx.render();
 }
 
@@ -1133,6 +1141,19 @@ export function bindControlsAndEvents() {
     save.sfxVolume = v;
     sfx.setSfxVolume(v);
   });
+  const swipeEl = document.getElementById('swipe-threshold');
+  const swipeValEl = document.getElementById('swipe-threshold-val');
+  if (swipeEl && swipeValEl) {
+    const initSw = save.swipeThreshold || 22;
+    swipeEl.value = String(initSw);
+    swipeValEl.textContent = `${initSw}px`;
+    swipeEl.addEventListener('input', () => {
+      const next = Math.max(14, Math.min(44, Math.round(Number(swipeEl.value) || 22)));
+      save.swipeThreshold = next;
+      swipeValEl.textContent = `${next}px`;
+      persistSave();
+    });
+  }
   bindSwitch('toggle-facing', save.flip180, (v) => {
     save.flip180 = v;
   });
@@ -1217,7 +1238,7 @@ export function bindControlsAndEvents() {
     if (rt.state !== 'playing') return;
     const dx = e.clientX - touchStartX;
     const dy = e.clientY - touchStartY;
-    if (Math.hypot(dx, dy) < 22) return;
+    if (Math.hypot(dx, dy) < (save.swipeThreshold || 22)) return;
     if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
     else if (dy < 0) doJump(showToast);
     else doSlide(showToast);

@@ -4,7 +4,8 @@
 
 import * as THREE from 'three';
 import { LANES, GRAVITY, JUMP_VEL, SUPER_JUMP_VEL } from './constants.js';
-import { computeNearMissBonus } from './scoring.js';
+import { GAMEPLAY_BALANCE } from '../config.js';
+import { computeNearMissStreakBonus } from './scoring.js';
 import { save, persistSave, getActiveChar, getActiveBoard, haptic } from '../data/save.js';
 import { rt } from './state.js';
 import { sfx } from '../systems/audio.js';
@@ -55,6 +56,13 @@ export function moveLane(dir) {
   }
 }
 
+export const COYOTE_TIME_SEC = GAMEPLAY_BALANCE.coyoteTimeSec; // ~80ms after leaving a ramp/deck edge
+export const INPUT_BUFFER_SEC = GAMEPLAY_BALANCE.inputBufferSec; // ~100ms before landing
+
+export function canExecuteJump(playerY, groundY, coyoteTimer) {
+  return playerY <= groundY + 0.12 || coyoteTimer > 0;
+}
+
 export function doJump(onToast) {
   if (rt.state !== 'playing') return;
   if (rt.jetpackTimer > 0) {
@@ -62,9 +70,11 @@ export function doJump(onToast) {
     return;
   }
   const ground = getEffectiveGround();
-  if (rt.playerY <= ground + 0.12) {
+  if (canExecuteJump(rt.playerY, ground, rt.coyoteTimer || 0)) {
+    rt.coyoteTimer = 0;
     rt.isSliding = false;
     rt.slideTimer = 0;
+    rt.slideBuffer = 0;
     rt.playerVelY = rt.sneakerTimer > 0 ? SUPER_JUMP_VEL : JUMP_VEL;
     sfx.jump();
     if (rt.activeBoardTimer > 0) {
@@ -77,7 +87,7 @@ export function doJump(onToast) {
       if (ch.jumpStartSec) animCtx.animActions.jump.time = ch.jumpStartSec;
     }
   } else {
-    rt.jumpBuffer = 0.16;
+    rt.jumpBuffer = INPUT_BUFFER_SEC;
   }
 }
 
@@ -89,7 +99,10 @@ export function doSlide(onToast) {
   }
   if (rt.isSliding) return;
   const ground = getEffectiveGround();
-  if (rt.playerY > ground + 0.25) rt.playerVelY = Math.min(rt.playerVelY, -32);
+  if (rt.playerY > ground + 0.25) {
+    rt.playerVelY = Math.min(rt.playerVelY, -32);
+    rt.slideBuffer = INPUT_BUFFER_SEC;
+  }
   rt.isSliding = true;
   rt.slideTimer = rt.activeBoardTimer > 0 ? 0.56 : 0.46;
   sfx.slide();
@@ -199,6 +212,7 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
     }
   }
 
+  const prevGroundY = rt.groundY;
   rt.groundY = 0;
   for (let i = obstacles.length - 1; i >= 0; i--) {
     const o = obstacles[i];
@@ -234,9 +248,22 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
   }
 
   const effectiveGround = getEffectiveGround();
+  if (rt.nearMissStreakTimer > 0) {
+    rt.nearMissStreakTimer = Math.max(0, rt.nearMissStreakTimer - dt);
+    if (rt.nearMissStreakTimer <= 0) rt.nearMissStreak = 0;
+  }
+  // Arm coyote time briefly when walking/running off a ramp or crumbling deck edge
+  if (prevGroundY > 0.3 && rt.groundY === 0 && rt.playerVelY <= 0 && rt.playerY > 0.2) {
+    rt.coyoteTimer = COYOTE_TIME_SEC;
+  } else if (rt.coyoteTimer > 0) {
+    rt.coyoteTimer = Math.max(0, rt.coyoteTimer - dt);
+  }
+  if (rt.slideBuffer > 0) rt.slideBuffer = Math.max(0, rt.slideBuffer - dt);
+
   if (rt.jetpackTimer > 0) {
     rt.playerY += (4.1 - rt.playerY) * (1 - Math.exp(-dt * 6));
     rt.playerVelY = 0;
+    rt.coyoteTimer = 0;
   } else if (rt.activeBoardTimer > 0 && rt.playerVelY <= 0 && rt.playerY <= effectiveGround + 0.3) {
     if (rt.playerVelY < -6) {
       _vImpact.set(rt.playerX, effectiveGround + 0.12, 0.2);
@@ -245,9 +272,13 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
     }
     rt.playerY += (effectiveGround - rt.playerY) * (1 - Math.exp(-dt * 14));
     rt.playerVelY = 0;
+    rt.coyoteTimer = 0;
     if (rt.jumpBuffer > 0) {
       rt.jumpBuffer = 0;
       doJump();
+    } else if (rt.slideBuffer > 0 && !rt.isSliding) {
+      rt.slideBuffer = 0;
+      doSlide();
     }
   } else {
     rt.playerVelY += GRAVITY * dt;
@@ -261,10 +292,14 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
       }
       rt.playerY = effectiveGround;
       rt.playerVelY = 0;
+      rt.coyoteTimer = 0;
       if (landed && animCtx.isRigged && rt.activeBoardTimer <= 0) playAnim('run', 1.0, 0.12);
       if (rt.jumpBuffer > 0) {
         rt.jumpBuffer = 0;
         doJump();
+      } else if (rt.slideBuffer > 0 && !rt.isSliding) {
+        rt.slideBuffer = 0;
+        doSlide();
       }
     } else if (rt.jumpBuffer > 0) {
       rt.jumpBuffer -= dt;
@@ -300,14 +335,27 @@ export function updatePlayerMotionAndCollisions(dt, { onHit, onToast }) {
           rt.playerY < d.height - 0.3
         ) {
           d.nearMissed = true;
-          const bonus = computeNearMissBonus(rt.multiplier);
+          rt.nearMissCount = (rt.nearMissCount || 0) + 1;
+          rt.nearMissStreak = (rt.nearMissStreak || 0) + 1;
+          rt.nearMissStreakTimer = 3.2;
+          const bonus = computeNearMissStreakBonus(rt.multiplier, rt.nearMissStreak);
           rt.score += bonus;
           rt.comboTimer = Math.max(rt.comboTimer, 2.2);
           sfx.nearMiss();
           haptic(10);
           _vImpact.set(rt.playerX, rt.playerY + 1.1, 0);
           spawnBurst(_vImpact, 0x48e5ff, 6, 4.5);
-          onToast(`جاخالی خفن! +${bonus} ⚡`);
+          const streakTxt = rt.nearMissStreak >= 2 ? ` ×${rt.nearMissStreak}` : '';
+          onToast(`جاخالی خفن${streakTxt}! +${bonus} ⚡`);
+          // Heroic moment: threading cleanly between two adjacent trams -> brief slow-motion!
+          if (d.heroPair && !d.heroTriggered && Math.abs(rt.playerX) < 0.72 && rt.slowMoTimer <= 0) {
+            d.heroTriggered = true;
+            rt.slowMoTimer = GAMEPLAY_BALANCE.heroSlowMoSec;
+            save.stats.heroThreads = (save.stats.heroThreads || 0) + 1;
+            sfx.heroSlowmo();
+            spawnBurst(_vImpact, 0xffd15c, 18, 9.5, 2);
+            onToast('لحظه قهرمانی! ⚡');
+          }
         }
         continue;
       }
