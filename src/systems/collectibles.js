@@ -185,8 +185,11 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
       const snkDur = 6 + ((save.upgrades.sneakers || 1) - 1) * 2.0;
       if (id === 'magnet') rt.magnetTimer = magDur;
       else if (id === 'sneakers') rt.sneakerTimer = snkDur;
-      else if (id === 'jetpack') rt.jetpackTimer = 6.0;
-      else if (id === 'board') {
+      else if (id === 'jetpack') {
+        rt.jetpackTimer = 6.0;
+        rt.jetpackMaxTime = 6.0;
+        rt.jetpackWarnStep = 0;
+      } else if (id === 'board') {
         rt.boardsOwned += 1;
         save.boardStock = rt.boardsOwned;
         onBoardCount(rt.boardsOwned);
@@ -205,6 +208,8 @@ export function updateCollectibles(dt, now, { onToast, onBoardCount }) {
           onToast('جعبه شانس: +۲ هاوربورد! 🛹');
         } else {
           rt.jetpackTimer = 5.5;
+          rt.jetpackMaxTime = 5.5;
+          rt.jetpackWarnStep = 0;
           onToast('جعبه شانس: جت‌پک پرواز! 🚀');
         }
         persistSave();

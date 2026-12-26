@@ -130,7 +130,9 @@ export function startRun(mode = rt.runMode) {
   sfx.unlock();
   rt.runMode = mode;
   clearEntities();
-  rt.state = 'playing';
+  rt.state = 'countdown';
+  rt.countdownTimer = 2.95;
+  rt.countdownLastBeep = 4;
   rt.distance = 0;
   rt.score = 0;
   rt.runCoins = 0;
@@ -166,6 +168,8 @@ export function startRun(mode = rt.runMode) {
   rt.magnetTimer = 0;
   rt.sneakerTimer = 0;
   rt.jetpackTimer = 0;
+  rt.jetpackMaxTime = 6.0;
+  rt.jetpackWarnStep = 0;
   rt.reviveUsed = false;
   rt.buddyGiftTimer = 12;
   rt.headstartTimer = 4.5;
@@ -215,7 +219,14 @@ export function startRun(mode = rt.runMode) {
   dom.stageProgressWrap.classList.toggle('hidden', rt.runMode !== 'stage');
   dom.zoneBadge.classList.toggle('hidden', rt.runMode === 'stage');
   dom.hudStageLabel.textContent = `مرحله ${rt.currentLevel.id}`;
+  if (dom.hudDistGoal) dom.hudDistGoal.textContent = `0 / ${rt.currentLevel.targetDistance}m`;
+  if (dom.hudStageFill) dom.hudStageFill.style.width = '0%';
   dom.touchControls.classList.toggle('hidden', !save.showTouchPad);
+  if (dom.jetpackGauge) dom.jetpackGauge.classList.add('hidden');
+  if (dom.countdownOverlay) {
+    dom.countdownOverlay.classList.remove('hidden');
+    if (dom.countdownNum) dom.countdownNum.textContent = '3';
+  }
   if (!save.hasSeenSwipeTip && dom.firstRunTip) {
     save.hasSeenSwipeTip = true;
     persistSave();
@@ -223,7 +234,9 @@ export function startRun(mode = rt.runMode) {
     setTimeout(() => dom.firstRunTip && dom.firstRunTip.classList.add('hidden'), 4600);
   }
   orbit.enabled = false;
-  if (animCtx.isRigged) playAnim('run', 1.0, 0.16);
+  // Breathe & look around during the 3-2-1 start countdown before sprinting!
+  if (animCtx.isRigged && animCtx.animActions.idle) playAnim('idle', 1.0, 0.16);
+  else if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.45, 0.16);
 }
 
 export function finishStage() {
@@ -234,6 +247,8 @@ export function finishStage() {
   dom.touchControls.classList.add('hidden');
   rt.jetpackTimer = 0;
   jetpackGroup.visible = false;
+  if (dom.jetpackGauge) dom.jetpackGauge.classList.add('hidden');
+  if (dom.countdownOverlay) dom.countdownOverlay.classList.add('hidden');
   finishArch.visible = false;
   clearEntities();
   sfx.win();
@@ -390,16 +405,20 @@ export function triggerHit(impactPos, fatal = false) {
   document.getElementById('go-coins').textContent = rt.runCoins.toLocaleString('en-US');
 
   dom.touchControls.classList.add('hidden');
+  if (dom.jetpackGauge) dom.jetpackGauge.classList.add('hidden');
   dom.gameoverOverlay.classList.remove('hidden');
 }
 
 export function togglePause() {
-  if (rt.state === 'playing') {
+  if (rt.state === 'playing' || rt.state === 'countdown') {
+    rt.prevState = rt.state;
     rt.state = 'paused';
+    if (dom.countdownOverlay) dom.countdownOverlay.classList.add('hidden');
     dom.pauseOverlay.classList.remove('hidden');
     dom.touchControls.classList.add('hidden');
   } else if (rt.state === 'paused') {
-    rt.state = 'playing';
+    rt.state = rt.prevState === 'countdown' ? 'countdown' : 'playing';
+    if (rt.state === 'countdown' && dom.countdownOverlay) dom.countdownOverlay.classList.remove('hidden');
     dom.pauseOverlay.classList.add('hidden');
     dom.touchControls.classList.toggle('hidden', !save.showTouchPad);
   }
@@ -456,6 +475,8 @@ export function returnToMenu() {
   rt.jetpackTimer = 0;
   jetpackGroup.visible = false;
   jetpackGroup.rotation.x = 0;
+  if (dom.jetpackGauge) dom.jetpackGauge.classList.add('hidden');
+  if (dom.countdownOverlay) dom.countdownOverlay.classList.add('hidden');
   resetPoseWeights();
   orbit.enabled = false;
   dom.hud.classList.add('hidden');
@@ -563,7 +584,37 @@ function animate(now) {
     speed: rt.speed,
   });
 
-  if (rt.state === 'playing') {
+  if (rt.state === 'countdown') {
+    rt.countdownTimer = Math.max(0, rt.countdownTimer - realDt);
+    const step = Math.ceil(rt.countdownTimer);
+    if (step !== rt.countdownLastBeep && step >= 1 && step <= 3) {
+      rt.countdownLastBeep = step;
+      if (dom.countdownNum) {
+        dom.countdownNum.textContent = String(step);
+        dom.countdownNum.style.animation = 'none';
+        void dom.countdownNum.offsetWidth;
+        dom.countdownNum.style.animation = 'cdPop 0.6s ease-out';
+      }
+      sfx.tone(step === 1 ? 784 : 523.25, step === 1 ? 880 : 523.25, 0.12, 'triangle', 0.08);
+    }
+    playerRoot.visible = true;
+    playerRoot.position.set(0, 0, 0);
+    shadowMesh.position.set(0, 0.025, 0);
+    shadowMesh.scale.setScalar(1);
+    shadowMesh.material.opacity = 0.52;
+    characterAnchor.position.set(0, 0, 0);
+    characterAnchor.rotation.set(0, save.flip180 ? 0 : Math.PI, 0);
+    characterAnchor.scale.set(1, 1, 1);
+    if (rt.countdownTimer <= 0) {
+      rt.state = 'playing';
+      if (dom.countdownNum) dom.countdownNum.textContent = 'برو!';
+      sfx.tone(659.25, 1046.5, 0.22, 'triangle', 0.1);
+      setTimeout(() => {
+        if (dom.countdownOverlay && rt.state !== 'countdown') dom.countdownOverlay.classList.add('hidden');
+      }, 420);
+      if (animCtx.isRigged && animCtx.animActions.run) playAnim('run', 1.0, 0.16);
+    }
+  } else if (rt.state === 'playing') {
     const activeBoard = rt.activeBoardTimer > 0 ? getActiveBoard() : null;
     const normalSpd = getProgressionSpeed(rt.distance);
     const boardBoost = activeBoard && activeBoard.id === 'volt' ? 1.08 : 1.0;
@@ -675,8 +726,18 @@ function animate(now) {
       rt.jetpackTimer -= dt;
       jetpackGroup.visible = true;
       hoverboardGroup.visible = false; // keep Superman flight clean!
-      const flamePulse = 0.85 + Math.sin(now * 0.045) * 0.28 + Math.random() * 0.12;
+      const isLowJet = rt.jetpackTimer <= 1.6;
+      const flamePulse = isLowJet
+        ? 0.45 + Math.abs(Math.sin(now * 0.09)) * 0.72
+        : 0.85 + Math.sin(now * 0.045) * 0.28 + Math.random() * 0.12;
       for (const fl of jetpackFlames) fl.scale.set(1.0, flamePulse, 1.0);
+      if (rt.jetpackTimer <= 1.5 && rt.jetpackWarnStep < 1) {
+        rt.jetpackWarnStep = 1;
+        sfx.tone(660, 520, 0.09, 'triangle', 0.06);
+      } else if (rt.jetpackTimer <= 0.8 && rt.jetpackWarnStep < 2) {
+        rt.jetpackWarnStep = 2;
+        sfx.tone(580, 440, 0.09, 'triangle', 0.07);
+      }
       particles.emitJetpackExhaust(rt.playerX, rt.playerY + 0.34, 0.92);
       rt.jetpackCoinTimer -= dt;
       if (rt.jetpackCoinTimer <= 0) {
@@ -686,7 +747,12 @@ function animate(now) {
       if (rt.jetpackTimer <= 0) {
         jetpackGroup.visible = false;
         hoverboardGroup.visible = rt.activeBoardTimer > 0;
-        showToast('جت‌پک تموم شد!');
+        // Soft thruster landing + brief protection so you never drop blind into a tram!
+        rt.invulnTimer = Math.max(rt.invulnTimer, 0.95);
+        rt.playerVelY = -5;
+        _vFx.set(rt.playerX, rt.playerY + 0.4, 0.2);
+        spawnBurst(_vFx, 0xffa838, 12, 6.5);
+        showToast('جت‌پک تموم شد — فرود نرم!');
       }
     } else {
       jetpackGroup.visible = false;
@@ -1012,6 +1078,8 @@ export function bindControlsAndEvents() {
     syncMenuStats();
     rt.headstartTimer = 0;
     rt.jetpackTimer = 5.5;
+    rt.jetpackMaxTime = 5.5;
+    rt.jetpackWarnStep = 0;
     const hsBtn = document.getElementById('btn-headstart');
     if (hsBtn) hsBtn.classList.add('hidden');
     sfx.powerup();
@@ -1261,7 +1329,7 @@ export function bindControlsAndEvents() {
     if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', ' '].includes(k)) e.preventDefault();
     if (k === 'escape') {
       if (rt.state === 'photo') exitPhotoMode();
-      else if (rt.state === 'playing' || rt.state === 'paused') togglePause();
+      else if (rt.state === 'playing' || rt.state === 'countdown' || rt.state === 'paused') togglePause();
       return;
     }
     if (k === 'p') return enterPhotoMode();
@@ -1396,7 +1464,7 @@ export function registerBackGuard() {
       exitPhotoMode();
       return pushGuardState();
     }
-    if (rt.state === 'playing') {
+    if (rt.state === 'playing' || rt.state === 'countdown') {
       togglePause();
       return pushGuardState();
     }

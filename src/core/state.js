@@ -71,7 +71,11 @@ export const rt = {
   magnetTimer: 0,
   sneakerTimer: 0,
   jetpackTimer: 0,
+  jetpackMaxTime: 6.0,
+  jetpackWarnStep: 0,
   jetpackCoinTimer: 0,
+  countdownTimer: 0,
+  countdownLastBeep: 0,
   jumpBuffer: 0,
   reviveUsed: false,
 

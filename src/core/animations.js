@@ -9,13 +9,19 @@ import { rt } from './state.js';
 import { sharedLoader, characterAnchor, ghostGroup, ghostBody, ghostHead } from '../world/scene.js';
 
 export const SHARED_EXTRA_CLIPS = [
-  // Compensate baked Hips yaw discovered via glTF inspection (hurdle -15.7..+3.4°, hit -58.5..-72.9°)
-  { key: 'hurdle', url: './assets/shared_hurdle.glb', once: true, yawOffset: (8 * Math.PI) / 180 },
-  { key: 'dive', url: './assets/shared_dive.glb', once: true, yawOffset: 0 },
-  { key: 'hit', url: './assets/shared_hit.glb', once: true, yawOffset: (63 * Math.PI) / 180 },
-  { key: 'knockdown', url: './assets/shared_knockdown.glb', once: true, yawOffset: 0 },
-  { key: 'slide_roll', url: './assets/shared_slide_roll.glb', once: true, yawOffset: 0 },
-  { key: 'idle', url: './assets/shared_idle.glb', once: false, yawOffset: 0 },
+  // Compensate baked Hips yaw (hurdle -15.7..+3.4°, hit -58.5..-72.9°) and clamp baked sky/underground Y drift!
+  {
+    key: 'hurdle',
+    url: './assets/shared_hurdle.glb',
+    once: true,
+    yawOffset: (8 * Math.PI) / 180,
+    hipsYClamp: [0.6, 1.25],
+  },
+  { key: 'dive', url: './assets/shared_dive.glb', once: true, yawOffset: 0, hipsYClamp: [0.68, 0.88] },
+  { key: 'hit', url: './assets/shared_hit.glb', once: true, yawOffset: (63 * Math.PI) / 180, hipsYClamp: [0.6, 1.05] },
+  { key: 'knockdown', url: './assets/shared_knockdown.glb', once: true, yawOffset: 0, hipsYClamp: [0.11, 1.02] },
+  { key: 'slide_roll', url: './assets/shared_slide_roll.glb', once: true, yawOffset: 0, hipsYClamp: [0.18, 0.98] },
+  { key: 'idle', url: './assets/shared_idle.glb', once: false, yawOffset: 0, hipsYClamp: [0.7, 1.0] },
 ];
 
 export const animCtx = {
@@ -60,7 +66,7 @@ export function filterClipForModel(clip, model) {
   return new THREE.AnimationClip(clip.name, clip.duration, kept);
 }
 
-export function stripRootDrift(clip, yawOffsetRad = 0) {
+export function stripRootDrift(clip, yawOffsetRad = 0, hipsYClamp = null) {
   const qOffset =
     yawOffsetRad !== 0 ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yawOffsetRad) : null;
   const qTmp = new THREE.Quaternion();
@@ -73,6 +79,9 @@ export function stripRootDrift(clip, yawOffsetRad = 0) {
         const baseZ = vals[2];
         for (let i = 0; i < vals.length; i += 3) {
           vals[i] = baseX;
+          if (hipsYClamp) {
+            vals[i + 1] = Math.max(hipsYClamp[0], Math.min(hipsYClamp[1], vals[i + 1]));
+          }
           vals[i + 2] = baseZ;
         }
       }
@@ -186,10 +195,14 @@ export function ensureMissingClips(activeChar, entry, token) {
       meta.url,
       (clipGltf) => {
         if (clipGltf.animations && clipGltf.animations.length > 0) {
-          const cleanClip = stripRootDrift(clipGltf.animations[0].clone(), meta.yawOffset || 0);
-          entry.clips[meta.key] = cleanClip;
+          const metaClip = stripRootDrift(
+            clipGltf.animations[0].clone(),
+            meta.yawOffset || 0,
+            meta.key === 'jump' ? [0.2, 1.15] : null
+          );
+          entry.clips[meta.key] = metaClip;
           if (token === animCtx.charLoadToken && animCtx.mixer && !animCtx.animActions[meta.key]) {
-            const action = animCtx.mixer.clipAction(cleanClip);
+            const action = animCtx.mixer.clipAction(metaClip);
             action.enabled = false;
             if (meta.once) {
               action.setLoop(THREE.LoopOnce, 1);
@@ -232,7 +245,7 @@ export function mountSharedExtraClips(token, activeChar) {
         meta.url,
         (g) => {
           if (g.animations && g.animations.length > 0) {
-            const clean = stripRootDrift(g.animations[0].clone(), meta.yawOffset || 0);
+            const clean = stripRootDrift(g.animations[0].clone(), meta.yawOffset || 0, meta.hipsYClamp || null);
             animCtx.sharedExtraCache.set(meta.key, clean);
             bindClip(meta, clean);
           }

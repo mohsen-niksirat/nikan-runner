@@ -458,6 +458,18 @@ const OVERLAY_TEMPLATE = `
     <span>دابل‌تپ: هاوربورد</span>
   </div>
 
+  <!-- Jetpack Vertical Capsule Fuel Gauge -->
+  <div id="jetpack-gauge" class="jetpack-gauge hidden" aria-label="سوخت جت‌پک">
+    <span class="jg-icon">🚀</span>
+    <div class="jg-tube"><div id="jetpack-gauge-fill" class="jg-fill"></div></div>
+    <span id="jetpack-gauge-sec" class="jg-sec mono">6.0s</span>
+  </div>
+
+  <!-- 3-2-1 Start Countdown Overlay -->
+  <div id="countdown-overlay" class="countdown-overlay hidden" aria-live="polite">
+    <span id="countdown-num" class="countdown-num">3</span>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 `;
 
@@ -485,6 +497,11 @@ export function mountOverlays() {
     exitOverlay: byId('exit-overlay'),
     whatsNewOverlay: byId('whatsnew-overlay'),
     firstRunTip: byId('first-run-tip'),
+    jetpackGauge: byId('jetpack-gauge'),
+    jetpackGaugeFill: byId('jetpack-gauge-fill'),
+    jetpackGaugeSec: byId('jetpack-gauge-sec'),
+    countdownOverlay: byId('countdown-overlay'),
+    countdownNum: byId('countdown-num'),
     gameoverOverlay: byId('gameover-overlay'),
     settingsDrawer: byId('settings-drawer'),
     photoBar: byId('photo-bar'),
@@ -942,10 +959,21 @@ export function updateHUD(chaserAlertTimer) {
     chips.push(
       `<span class="pu-chip" style="border-color:#ff4f6d;color:#ff8ea3">⚔️ تعقیب ${Math.ceil(chaserAlertTimer)}s</span>`
     );
-  if (rt.jetpackTimer > 0)
+  if (rt.jetpackTimer > 0) {
+    const pct = Math.max(0, Math.min(100, (rt.jetpackTimer / Math.max(0.1, rt.jetpackMaxTime || 6)) * 100));
+    const isLow = rt.jetpackTimer <= 1.6;
     chips.push(
-      `<span class="pu-chip" style="border-color:#ffb347;color:#ffd08a">🚀 ${Math.ceil(rt.jetpackTimer)}s</span>`
+      `<span class="pu-chip" style="border-color:${isLow ? '#ff4f6d' : '#ffb347'};color:${isLow ? '#ff99aa' : '#ffd08a'}">🚀 ${rt.jetpackTimer.toFixed(1)}s</span>`
     );
+    if (dom.jetpackGauge) {
+      dom.jetpackGauge.classList.remove('hidden');
+      dom.jetpackGauge.classList.toggle('low', isLow);
+      dom.jetpackGaugeFill.style.height = `${pct.toFixed(1)}%`;
+      dom.jetpackGaugeSec.textContent = `${rt.jetpackTimer.toFixed(1)}s`;
+    }
+  } else if (dom.jetpackGauge) {
+    dom.jetpackGauge.classList.add('hidden');
+  }
   if (rt.activeBoardTimer > 0) chips.push(`<span class="pu-chip">🛹 ${Math.ceil(rt.activeBoardTimer)}s</span>`);
   if (rt.magnetTimer > 0) chips.push(`<span class="pu-chip">🧲 ${Math.ceil(rt.magnetTimer)}s</span>`);
   if (rt.sneakerTimer > 0) chips.push(`<span class="pu-chip">👟 ${Math.ceil(rt.sneakerTimer)}s</span>`);
