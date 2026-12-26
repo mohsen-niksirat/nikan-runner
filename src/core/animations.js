@@ -8,6 +8,15 @@ import { save, getActiveChar } from '../data/save.js';
 import { rt } from './state.js';
 import { sharedLoader, characterAnchor, ghostGroup, ghostBody, ghostHead } from '../world/scene.js';
 
+export const SHARED_EXTRA_CLIPS = [
+  { key: 'hurdle', url: './assets/shared_hurdle.glb', once: true, yawOffset: 0 },
+  { key: 'dive', url: './assets/shared_dive.glb', once: true, yawOffset: 0 },
+  { key: 'hit', url: './assets/shared_hit.glb', once: true, yawOffset: 0 },
+  { key: 'knockdown', url: './assets/shared_knockdown.glb', once: true, yawOffset: 0 },
+  { key: 'slide_roll', url: './assets/shared_slide_roll.glb', once: true, yawOffset: 0 },
+  { key: 'idle', url: './assets/shared_idle.glb', once: false, yawOffset: 0 },
+];
+
 export const animCtx = {
   characterModel: null,
   characterBaseY: 0,
@@ -18,6 +27,7 @@ export const animCtx = {
   charLoadToken: 0,
   characterCache: new Map(),
   sharedDanceCache: new Map(),
+  sharedExtraCache: new Map(),
 
   rivalModel: null,
   rivalMixer: null,
@@ -198,6 +208,41 @@ export function ensureMissingClips(activeChar, entry, token) {
   });
 }
 
+export function mountSharedExtraClips(token, activeChar) {
+  const bindClip = (meta, rawClip) => {
+    if (token !== animCtx.charLoadToken || !animCtx.mixer || !animCtx.characterModel) return;
+    if (animCtx.animActions[meta.key]) return;
+    const clean = filterClipForModel(rawClip.clone(), animCtx.characterModel);
+    const action = animCtx.mixer.clipAction(clean);
+    action.enabled = false;
+    if (meta.once) {
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+    }
+    animCtx.animActions[meta.key] = action;
+    uiHooks.onRigStatus(`${activeChar.name}: ${Object.keys(animCtx.animActions).length} انیمیشن (آماده ✓)`);
+  };
+
+  for (const meta of SHARED_EXTRA_CLIPS) {
+    if (animCtx.sharedExtraCache.has(meta.key)) {
+      bindClip(meta, animCtx.sharedExtraCache.get(meta.key));
+    } else {
+      sharedLoader.load(
+        meta.url,
+        (g) => {
+          if (g.animations && g.animations.length > 0) {
+            const clean = stripRootDrift(g.animations[0].clone(), meta.yawOffset || 0);
+            animCtx.sharedExtraCache.set(meta.key, clean);
+            bindClip(meta, clean);
+          }
+        },
+        undefined,
+        () => {}
+      );
+    }
+  }
+}
+
 function mountCachedCharacter(activeChar, entry, isSwap, token) {
   if (animCtx.mixer) {
     animCtx.mixer.stopAllAction();
@@ -231,6 +276,7 @@ function mountCachedCharacter(activeChar, entry, isSwap, token) {
     uiHooks.onRigStatus(`${activeChar.name}: ${Object.keys(animCtx.animActions).length} انیمیشن (آماده ✓)`);
     ensureMissingClips(activeChar, entry, token);
     if (save.equippedDance && save.equippedDance !== 'default') applySelectedDance();
+    setTimeout(() => mountSharedExtraClips(token, activeChar), isSwap ? 50 : 600);
   } else {
     animCtx.isRigged = false;
   }

@@ -81,6 +81,8 @@ export function doJump(onToast) {
       // Crisp ollie spark burst under the deck; procedural grab/tuck handles the pose!
       _vImpact.set(rt.playerX, rt.playerY + 0.12, 0.25);
       spawnBurst(_vImpact, getActiveBoard().glowColor, 10, 6.0);
+    } else if (animCtx.isRigged && animCtx.animActions.hurdle) {
+      playAnim('hurdle', 1.45, 0.06);
     } else if (animCtx.isRigged && animCtx.animActions.jump) {
       const ch = getActiveChar();
       playAnim('jump', ch.jumpTimeScale || 1.32, 0.06);
@@ -99,6 +101,7 @@ export function doSlide(onToast) {
   }
   if (rt.isSliding) return;
   const ground = getEffectiveGround();
+  const wasAirborne = rt.playerY > ground + 0.35;
   if (rt.playerY > ground + 0.25) {
     rt.playerVelY = Math.min(rt.playerVelY, -32);
     rt.slideBuffer = INPUT_BUFFER_SEC;
@@ -109,8 +112,12 @@ export function doSlide(onToast) {
   if (rt.activeBoardTimer > 0) {
     _vImpact.set(rt.playerX, rt.playerY + 0.18, 0.35);
     spawnBurst(_vImpact, getActiveBoard().glowColor, 8, 5.2);
+  } else if (wasAirborne && animCtx.isRigged && animCtx.animActions.dive) {
+    playAnim('dive', 2.0, 0.06);
   } else if (animCtx.isRigged && animCtx.animActions.slide) {
     playAnim('slide', 1.55, 0.06);
+  } else if (animCtx.isRigged && animCtx.animActions.slide_roll) {
+    playAnim('slide_roll', 2.4, 0.08);
   }
 }
 

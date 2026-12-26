@@ -342,6 +342,7 @@ export function triggerHit(impactPos, fatal = false) {
     _vFx.set(rt.playerX, rt.playerY + 0.8, 0);
     spawnBurst(impactPos || _vFx, 0xff4f6d, 14, 8);
     sfx.stumble();
+    if (animCtx.isRigged && animCtx.animActions.hit) playAnim('hit', 2.0, 0.06);
     showToast('سرعتت کم شد! سریع فرار کن ⚔️');
     return;
   }
@@ -354,7 +355,8 @@ export function triggerHit(impactPos, fatal = false) {
   setTimeout(() => dom.hitFlash.classList.remove('active'), 240);
   spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 0.9, 0), 0xff7e57, 22, 10);
   sfx.crash();
-  if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.4, 0.25);
+  if (animCtx.isRigged && animCtx.animActions.knockdown) playAnim('knockdown', 1.35, 0.1);
+  else if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.4, 0.25);
 
   const finalScore = Math.floor(rt.score);
   save.totalCoins += rt.runCoins;
@@ -714,6 +716,14 @@ function animate(now) {
       rt.stumbleRecoilTimer -= dt;
       recoilX = -Math.sin(rt.stumbleRecoilTimer * 24) * 0.22;
       recoilZ = Math.cos(rt.stumbleRecoilTimer * 30) * 0.18;
+      if (
+        rt.stumbleRecoilTimer <= 0 &&
+        animCtx.isRigged &&
+        animCtx.activeAction === animCtx.animActions.hit &&
+        rt.activeBoardTimer <= 0
+      ) {
+        playAnim('run', 1.0, 0.14);
+      }
     }
     const poseOffsets = applyProceduralPose(
       dt,
@@ -722,7 +732,7 @@ function animate(now) {
       jetpackGroup,
       hoverboardGroup,
       rt,
-      !!animCtx.animActions.slide,
+      !!(animCtx.animActions.slide || animCtx.animActions.slide_roll),
       save.flip180,
       getEffectiveGround()
     );

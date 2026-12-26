@@ -390,8 +390,12 @@ const OVERLAY_TEMPLATE = `
     <div class="photo-moods" id="photo-poses">
       <button class="mood-pill" data-pose="walk">راه رفتن</button>
       <button class="mood-pill" data-pose="run">دویدن</button>
-      <button class="mood-pill" data-pose="jump">پرش</button>
-      <button class="mood-pill" data-pose="slide">اسلاید</button>
+      <button class="mood-pill" data-pose="hurdle">پرش مانع</button>
+      <button class="mood-pill" data-pose="dive">شیرجه</button>
+      <button class="mood-pill" data-pose="slide_roll">رول اسلاید</button>
+      <button class="mood-pill" data-pose="hit">ضربه</button>
+      <button class="mood-pill" data-pose="knockdown">افتادن</button>
+      <button class="mood-pill" data-pose="idle">استراحت</button>
       <button class="mood-pill" data-pose="dance">دنس 💃</button>
     </div>
     <div class="photo-moods">

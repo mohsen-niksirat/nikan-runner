@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-86a1d8b6e5';
+const CACHE_VERSION = 'nikan-run-92f92cf6a3';
 
 // <AUTO-ASSETS-START>
 const CORE_ASSETS = [
@@ -29,6 +29,12 @@ const CORE_ASSETS = [
   './assets/reyhaneh_run.glb',
   './assets/reyhaneh_slide.glb',
   './assets/reyhaneh_walk.glb',
+  './assets/shared_dive.glb',
+  './assets/shared_hit.glb',
+  './assets/shared_hurdle.glb',
+  './assets/shared_idle.glb',
+  './assets/shared_knockdown.glb',
+  './assets/shared_slide_roll.glb',
   './assets/yaser_dance.glb',
   './assets/yaser_jump.glb',
   './assets/yaser_run.glb',
