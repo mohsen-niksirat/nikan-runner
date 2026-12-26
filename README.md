@@ -4,12 +4,13 @@
 
 **یک بازی سه‌بعدی مرحله‌محور سبک Subway Surfers با شخصیت ریگ‌شده‌ی نیکان، الهام‌گرفته از فضای اتمسفریک SHUTO / EDENFALL و معماری مینیمال git.gp**
 
-![Version](https://img.shields.io/badge/version-v0.1.0-ff7e57?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-v0.5.0-ff7e57?style=for-the-badge)
+![Tests](https://img.shields.io/badge/Vitest-34%20passed-47e6a1?style=for-the-badge)
+![CI](https://img.shields.io/badge/CI-ESLint%20%2B%20Prettier-1f6feb?style=for-the-badge)
 ![PWA](https://img.shields.io/badge/PWA-100%25%20Offline-48e5ff?style=for-the-badge)
 ![Engine](https://img.shields.io/badge/Three.js-0.170.0-111521?style=for-the-badge)
-![Assets](https://img.shields.io/badge/Blender%20%2B%20Draco-GLB-ffcc4d?style=for-the-badge)
 
-[**▶️ اجرای آنلاین روی GitHub Pages**](https://mohsen-niksirat.github.io/nikan-runner/)
+[**▶️ اجرای آنلاین (رایگان · بدون نصب)**](https://nikan.mohsen.loc.cc/) · [**چک‌لیست انتشار v0.5.0**](./docs/RELEASE_CHECKLIST.md)
 
 </div>
 
@@ -18,14 +19,22 @@
 ## پیش‌نمایش
 
 <div align="center">
-  <img src="./docs/screenshots/menu.png" alt="نیکان ران — صحنه سه‌بعدی و فضای غروب شوتو" width="760" />
+  <img src="./assets/og-image.png" alt="نیکان ران — پیش‌نمایش نسخه v0.5.0 با شکارچی در غروب شوتو" width="760" />
 </div>
 
 > **نکته:** تمام اسکرین‌شات‌ها مستقیماً از رندر زنده WebGL بازی گرفته شده‌اند.
 
 ---
 
-## ویژگی‌های نسخه `v0.1.0`
+## نصب روی گوشی (PWA آفلاین) و اشتراک‌گذاری
+
+- **آیفون (iOS Safari):** لینک `https://nikan.mohsen.loc.cc/` را در Safari باز کنید → آیکون **Share** → **Add to Home Screen**. پس از اولین بارگذاری کامل، بازی بدون اینترنت اجرا می‌شود.
+- **اندروید (Chrome):** بازی را باز کنید → منوی سه نقطه → **Install app / Add to Home screen**.
+- **اشتراک‌گذاری نتیجه:** در پایان هر مرحله یا ثبت رکورد جدید، با دکمه **«اشتراک‌گذاری نتیجه»** می‌توانید رتبه و لینک بازی را مستقیم در تلگرام/واتساپ/ایکس بفرستید (با fallback کپی‌لینک روی دسکتاپ).
+
+---
+
+## ویژگی‌های نسخه `v0.5.0` (خلاصه کل مسیر)
 
 ### 👦 شخصیت اصلی (ریگ کامل ۵۲ مفصلی)
 - اتصال هم‌زمان **۵ انیمیشن واقعی** روی یک `AnimationMixer` واحد با انتقال نرم (`fadeIn`/`fadeOut`):
