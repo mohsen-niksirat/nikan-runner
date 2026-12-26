@@ -323,8 +323,8 @@ export function getDailyChallengeLevel(key = getTodayKey()) {
     modifier,
     targetDistance: dist,
     targetCoins: coinsGoal,
-    baseSpeed: 20.5 + (modifier.speedAdd || 0),
-    maxSpeed: 31 + (modifier.speedAdd || 0),
+    baseSpeed: 15.8 + (modifier.speedAdd || 0),
+    maxSpeed: 27.5 + (modifier.speedAdd || 0),
     difficulty: Math.min(1.0, 0.72 * (modifier.densityMult || 1)),
     rewardCoins: Math.round(180 * Math.max(1, modifier.coinMult || 1) * 0.85),
   };

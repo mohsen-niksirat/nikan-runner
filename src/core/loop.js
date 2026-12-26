@@ -148,7 +148,7 @@ export function startRun(mode = rt.runMode) {
   rt.slowMoTimer = 0;
   rt.coyoteTimer = 0;
   rt.slideBuffer = 0;
-  rt.speed = rt.runMode === 'stage' ? rt.currentLevel.baseSpeed : 16.5;
+  rt.speed = getProgressionSpeed(0);
   rt.comboTimer = 0;
   rt.multiplier = 1;
   rt.laneIdx = 1;
@@ -636,7 +636,7 @@ function animate(now) {
     const jetBoost = rt.jetpackTimer > 0 ? 1.12 : 1.0;
     if (chaserState.slowdownTimer > 0) {
       chaserState.slowdownTimer -= dt;
-      rt.speed = Math.max(11.5, normalSpd * 0.65);
+      rt.speed = Math.max(8.5, normalSpd * 0.65);
     } else {
       rt.speed += (normalSpd * boardBoost * jetBoost - rt.speed) * (1 - Math.exp(-dt * 3.0));
     }
@@ -828,7 +828,7 @@ function animate(now) {
       characterAnchor.scale.set(1, 1, 1);
     }
     if (animCtx.isRigged && animCtx.animActions.run && animCtx.activeAction === animCtx.animActions.run) {
-      animCtx.animActions.run.timeScale = Math.max(1.12, Math.min(1.62, 0.85 + rt.speed * 0.02));
+      animCtx.animActions.run.timeScale = Math.max(0.95, Math.min(1.58, 0.72 + rt.speed * 0.025));
     }
 
     shadowMesh.position.set(rt.playerX, rt.groundY + 0.025, 0);

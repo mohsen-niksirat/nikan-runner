@@ -36,24 +36,31 @@ export function computeDifficultyState({
   const safeTarget = Math.max(100, targetDistance ?? level.targetDistance ?? 220);
 
   let effectiveLevelId = level.id || 1;
-  let baseSpeed = level.baseSpeed || 15.5;
-  let maxSpeed = level.maxSpeed || 20.5;
+  let baseSpeed = level.baseSpeed || 13.2;
+  let maxSpeed = level.maxSpeed || 18.2;
   let diffBase = level.difficulty || 0.45;
   let progress = Math.min(1, safeDist / safeTarget);
+
+  // Smooth opening warm-up ramp (start calm at 78% of baseSpeed, accelerate smoothly over 85m)
+  const startFactor = GAMEPLAY_BALANCE.startSpeedFactor ?? 0.78;
+  const rampDist = Math.max(1, GAMEPLAY_BALANCE.startRampMeters ?? 85);
+  const rampU = Math.min(1, safeDist / rampDist);
+  const launchMult = startFactor + (1 - startFactor) * (1 - Math.pow(1 - rampU, 2));
 
   if (runMode === 'endless') {
     // Smoothly escalates through chapters 1..5 and slightly beyond after ~900m
     const chapterIndex = Math.floor(safeDist / 260);
     effectiveLevelId = Math.min(10, 1 + Math.floor(safeDist / 140));
-    baseSpeed = 16.5;
-    maxSpeed = 29.0;
+    baseSpeed = 13.8;
+    maxSpeed = 27.5;
     diffBase = Math.min(1.0, 0.45 + safeDist / 1150);
     progress = Math.min(1, safeDist / 1000);
     if (modifier) {
       baseSpeed += modifier.speedAdd || 0;
       maxSpeed += modifier.speedAdd || 0;
     }
-    const speedTarget = Math.min(maxSpeed, baseSpeed + safeDist * 0.0055);
+    const rawTarget = Math.min(maxSpeed, baseSpeed + safeDist * 0.0055);
+    const speedTarget = rawTarget * launchMult;
     const densityMult = modifier?.densityMult || 1;
     const density = Math.max(0.35, Math.min(1.25, diffBase * densityMult));
     const minReactionGap = speedTarget * GAMEPLAY_BALANCE.minReactionSec * 2.15;
@@ -79,7 +86,8 @@ export function computeDifficultyState({
   const eased = 1 - Math.pow(1 - progress, 1.35);
   const densityMult = modifier?.densityMult || 1;
   const difficulty = Math.max(0.32, Math.min(1.25, (diffBase * 0.72 + eased * 0.34) * densityMult));
-  const speedTarget = Math.min(maxSpeed, baseSpeed + Math.max(0, safeDist) * 0.0055);
+  const rawTarget = Math.min(maxSpeed, baseSpeed + Math.max(0, safeDist) * 0.0055);
+  const speedTarget = rawTarget * launchMult;
   const minReactionGap = speedTarget * GAMEPLAY_BALANCE.minReactionSec * 2.15;
   const gapMeters = Math.max(GAMEPLAY_BALANCE.cozyGapFloor, minReactionGap, 27 - difficulty * 6.8);
 

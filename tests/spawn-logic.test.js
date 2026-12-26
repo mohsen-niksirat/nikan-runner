@@ -91,4 +91,19 @@ describe('data-driven spawn & difficulty curve', () => {
       expect(est).toBeGreaterThanOrEqual(Math.floor(lv.targetCoins * 0.75));
     }
   });
+
+  it('opens calmly with a smooth warm-up speed ramp across the first 85m', () => {
+    const s0 = computeDifficultyState({ level: LEVELS[0], runMode: 'stage', distance: 0 }).speedTarget;
+    const s40 = computeDifficultyState({ level: LEVELS[0], runMode: 'stage', distance: 40 }).speedTarget;
+    const s85 = computeDifficultyState({ level: LEVELS[0], runMode: 'stage', distance: 85 }).speedTarget;
+    const s160 = computeDifficultyState({ level: LEVELS[0], runMode: 'stage', distance: 160 }).speedTarget;
+
+    expect(s0).toBeLessThanOrEqual(11);
+    expect(s40).toBeGreaterThan(s0);
+    expect(s85).toBeGreaterThan(s40);
+    expect(s160).toBeGreaterThanOrEqual(s85);
+
+    const e0 = computeDifficultyState({ level: LEVELS[0], runMode: 'endless', distance: 0 }).speedTarget;
+    expect(e0).toBeLessThanOrEqual(11.5);
+  });
 });
