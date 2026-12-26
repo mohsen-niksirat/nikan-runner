@@ -82,6 +82,8 @@ export const rt = {
   spawnCursorZ: -28,
   allowExit: false,
   lastZone: '',
+  lastShareText: '',
+  showLbShareCta: false,
   wheelSpinning: false,
   wheelAngle: 0,
   avgFps: 60,

@@ -220,6 +220,7 @@ const OVERLAY_TEMPLATE = `
         <button class="seg-btn" data-lb-tab="levels">بر اساس مرحله</button>
       </div>
       <div id="leaderboard-list" class="shop-list" style="margin-top:12px"></div>
+      <button id="lb-share-cta" class="btn-primary full hidden" style="margin-top:12px">اشتراک‌گذاری رکورد جدید 📤</button>
     </div>
   </section>
 
@@ -281,6 +282,7 @@ const OVERLAY_TEMPLATE = `
       <div class="modal-actions">
         <button id="btn-revive" class="btn-primary full hidden">❤️ ادامه بازی (🐻 150)</button>
         <button id="btn-next-level" class="btn-primary full hidden">مرحله بعدی ←</button>
+        <button id="btn-share-result" class="btn-ghost full">اشتراک‌گذاری نتیجه 📤</button>
         <button id="btn-retry" class="btn-primary full">بازی دوباره</button>
         <button id="btn-go-menu" class="btn-ghost full">منوی اصلی</button>
       </div>
@@ -371,6 +373,11 @@ const OVERLAY_TEMPLATE = `
     <div class="drawer-group row">
       <label class="group-label" for="toggle-pad">دکمه‌های لمسی</label>
       <button id="toggle-pad" class="switch on" role="switch" aria-checked="true"><span></span></button>
+    </div>
+
+    <div class="drawer-group row">
+      <label class="group-label" for="toggle-share-cta">دکمه‌ی اشتراک رکورد جدید</label>
+      <button id="toggle-share-cta" class="switch on" role="switch" aria-checked="true"><span></span></button>
     </div>
 
     <div id="rig-status" class="rig-status">مدل ریگ‌شده: در حال اتصال...</div>
@@ -551,6 +558,10 @@ let activeLeaderboardTab = 'chars';
 
 export function renderLeaderboard(tab = activeLeaderboardTab) {
   activeLeaderboardTab = tab;
+  const lbShare = document.getElementById('lb-share-cta');
+  if (lbShare) {
+    lbShare.classList.toggle('hidden', !(rt.showLbShareCta && save.shareCtaEnabled !== false));
+  }
   document.querySelectorAll('[data-lb-tab]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.lbTab === tab);
     btn.onclick = () => renderLeaderboard(btn.dataset.lbTab);

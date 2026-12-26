@@ -271,7 +271,14 @@ export function finishStage() {
     save.unlockedLevel = rt.currentLevel.id + 1;
   }
   const finalScore = Math.floor(rt.score);
-  if (finalScore > save.bestScore) save.bestScore = finalScore;
+  const isNewBestStage = finalScore > save.bestScore;
+  if (isNewBestStage) {
+    save.bestScore = finalScore;
+    if (save.shareCtaEnabled !== false) rt.showLbShareCta = true;
+  }
+  const shareUrl = 'https://nikan.mohsen.loc.cc/';
+  const starNote = rankRes.chapterStars > 0 ? ` (+${rankRes.chapterStars} ✦)` : '';
+  rt.lastShareText = `در نیکان ران رتبهٔ ${rankRes.rank} گرفتم!${starNote} · امتیاز ${finalScore.toLocaleString('en-US')} — مرحله ${rt.currentLevel.id}\n${shareUrl}`;
   recordCharRun(finalScore, true);
   recordLevelResult(rt.currentLevel.id, finalScore, rankRes.rank, rankRes.noHit);
   recordWeeklyProgress({ coins: rt.runCoins, distance: Math.floor(rt.distance), nearMisses: rt.nearMissCount });
@@ -352,7 +359,11 @@ export function triggerHit(impactPos, fatal = false) {
   const finalScore = Math.floor(rt.score);
   save.totalCoins += rt.runCoins;
   const isNewRecord = finalScore > save.bestScore;
-  if (isNewRecord) save.bestScore = finalScore;
+  if (isNewRecord) {
+    save.bestScore = finalScore;
+    if (save.shareCtaEnabled !== false) rt.showLbShareCta = true;
+  }
+  rt.lastShareText = `در نیکان ران امتیاز ${finalScore.toLocaleString('en-US')} زدم! (${Math.floor(rt.distance)}m)\nhttps://nikan.mohsen.loc.cc/`;
   recordCharRun(finalScore, false);
   recordWeeklyProgress({ coins: rt.runCoins, distance: Math.floor(rt.distance), nearMisses: rt.nearMissCount });
   evaluateBadges();
@@ -1168,12 +1179,59 @@ export function bindControlsAndEvents() {
       persistSave();
     });
   }
+  const shareResult = async () => {
+    const shareUrl = 'https://nikan.mohsen.loc.cc/';
+    const text =
+      rt.lastShareText || `بهترین امتیاز من در نیکان ران: ${save.bestScore.toLocaleString('en-US')} 🏆\n${shareUrl}`;
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'نیکان ران — NIKAN RUN', text, url: shareUrl });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        showToast('نتیجه و لینک بازی کپی شد! 📋');
+        return;
+      }
+    } catch {
+      /* fallback below */
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast('نتیجه و لینک بازی کپی شد! 📋');
+    } catch {
+      showToast('لینک بازی: nikan.mohsen.loc.cc');
+    }
+    document.body.removeChild(ta);
+  };
+  document.getElementById('btn-share-result')?.addEventListener('click', shareResult);
+  document.getElementById('lb-share-cta')?.addEventListener('click', () => {
+    rt.showLbShareCta = false;
+    const btn = document.getElementById('lb-share-cta');
+    if (btn) btn.classList.add('hidden');
+    shareResult();
+  });
+
   bindSwitch('toggle-facing', save.flip180, (v) => {
     save.flip180 = v;
   });
   bindSwitch('toggle-pad', save.showTouchPad, (v) => {
     save.showTouchPad = v;
     if (rt.state === 'playing') dom.touchControls.classList.toggle('hidden', !v);
+  });
+  bindSwitch('toggle-share-cta', save.shareCtaEnabled !== false, (v) => {
+    save.shareCtaEnabled = v;
+    if (!v) rt.showLbShareCta = false;
   });
 
   document.querySelectorAll('.pad-btn').forEach((btn) => {
