@@ -253,9 +253,24 @@ export function finishStage() {
   clearEntities();
   sfx.win();
   haptic([25, 45, 25]);
-  spawnBurst(new THREE.Vector3(rt.playerX, rt.playerY + 1.8, 0), 0xffd15c, 28, 12);
-  if (animCtx.isRigged && animCtx.animActions.dance) playAnim('dance', 1.0, 0.18);
-  else if (animCtx.isRigged && animCtx.animActions.walk) playAnim('walk', 0.9, 0.22);
+  const activeChar = getActiveChar();
+  spawnBurst(
+    new THREE.Vector3(rt.playerX, rt.playerY + 1.8, 0),
+    0xffd15c,
+    activeChar.noDance ? 14 : 28,
+    activeChar.noDance ? 7 : 12
+  );
+  if (animCtx.isRigged) {
+    if (activeChar.noDance) {
+      // Dignified calm stance (Short_Breathe_and_Look_Around) instead of dancing
+      if (animCtx.animActions.idle) playAnim('idle', 1.0, 0.22);
+      else if (animCtx.animActions.walk) playAnim('walk', 0.35, 0.25);
+    } else if (animCtx.animActions.dance) {
+      playAnim('dance', 1.0, 0.18);
+    } else if (animCtx.animActions.walk) {
+      playAnim('walk', 0.9, 0.22);
+    }
+  }
 
   const earnedStars =
     rt.runCoins >= rt.currentLevel.targetCoins
@@ -836,15 +851,23 @@ function animate(now) {
     characterAnchor.rotation.set(0, save.flip180 ? Math.PI : 0, 0);
     characterAnchor.scale.set(1, 1, 1);
 
-    rt.celebrateConfettiTimer -= dt;
-    if (rt.celebrateConfettiTimer <= 0) {
-      particles.emitConfetti(rt.playerX, 2.7, 0);
-      rt.celebrateConfettiTimer = 0.48;
+    const celebrateChar = getActiveChar();
+    if (!celebrateChar.noDance) {
+      rt.celebrateConfettiTimer -= dt;
+      if (rt.celebrateConfettiTimer <= 0) {
+        particles.emitConfetti(rt.playerX, 2.7, 0);
+        rt.celebrateConfettiTimer = 0.48;
+      }
+      // Animated party spotlight sweeping during victory dance!
+      danceLight.intensity = 3.2 + Math.sin(now * 0.008) * 1.1;
+      danceLight.position.set(rt.playerX + Math.sin(now * 0.004) * 2.4, 3.2, 2.4);
+      danceLight.color.setHSL((now * 0.00025) % 1, 0.85, 0.65);
+    } else {
+      // Dignified warm golden spotlight for Legend (no disco confetti)
+      danceLight.intensity = 1.9;
+      danceLight.position.set(rt.playerX + 1.4, 3.1, 2.6);
+      danceLight.color.setHex(0xffd28a);
     }
-    // Animated party spotlight sweeping during victory dance!
-    danceLight.intensity = 3.2 + Math.sin(now * 0.008) * 1.1;
-    danceLight.position.set(rt.playerX + Math.sin(now * 0.004) * 2.4, 3.2, 2.4);
-    danceLight.color.setHSL((now * 0.00025) % 1, 0.85, 0.65);
 
     rt.celebrateTimer -= dt;
     if (rt.celebrateTimer <= 0) {
@@ -906,16 +929,18 @@ function animate(now) {
         }
       }
       const pull = Math.min(1, rt.menuPullTime * 0.08);
-      const radius = 3.7 + pull * 2.5;
-      const basePitch = 0.16 + pull * 0.08;
+      const charH = getActiveChar().targetHeight || 1.2;
+      const hExtra = Math.max(0, charH - 1.28);
+      const radius = 3.8 + hExtra * 1.45 + pull * 2.2;
+      const basePitch = 0.14 + pull * 0.07;
       const yaw =
         rt.menuOrbitYaw + (rt.menuOrbitIdleTimer <= 0 && !rt.menuOrbitDragging ? Math.sin(now * 0.00045) * 0.11 : 0);
       const pitch = Math.max(0.05, Math.min(0.85, basePitch + rt.menuOrbitPitch));
+      targetLookY = 0.96 + hExtra * 0.62;
       targetCamX = Math.sin(yaw) * Math.cos(pitch) * radius;
-      targetCamY = 1.05 + Math.sin(pitch) * radius;
+      targetCamY = targetLookY + Math.sin(pitch) * radius;
       targetCamZ = Math.cos(yaw) * Math.cos(pitch) * radius;
       targetLookX = 0;
-      targetLookY = 1.05;
       targetLookZ = 0;
       targetFov = 46;
     } else if (save.cameraMode === 'close') {
@@ -995,9 +1020,18 @@ export function bindControlsAndEvents() {
   document.querySelectorAll('[data-pose]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const pose = btn.dataset.pose;
+      const ch = getActiveChar();
+      if (pose === 'dance' && ch.noDance) {
+        if (animCtx.isRigged && animCtx.animActions.idle) playAnim('idle', 1.0, 0.16);
+        showToast('Legend رقص ندارد — حالت باوقار فعال است');
+        document
+          .querySelectorAll('[data-pose]')
+          .forEach((el) => el.classList.toggle('active', el.dataset.pose === 'idle'));
+        return;
+      }
       if (!animCtx.isRigged || !animCtx.animActions[pose]) return showToast('این انیمیشن برای کاراکتر فعلی موجود نیست');
-      playAnim(pose, pose === 'jump' ? getActiveChar().jumpTimeScale || 1.2 : 1.0, 0.14);
-      if (pose === 'jump' && getActiveChar().jumpStartSec) animCtx.animActions.jump.time = getActiveChar().jumpStartSec;
+      playAnim(pose, pose === 'jump' ? ch.jumpTimeScale || 1.2 : 1.0, 0.14);
+      if (pose === 'jump' && ch.jumpStartSec) animCtx.animActions.jump.time = ch.jumpStartSec;
       document.querySelectorAll('[data-pose]').forEach((el) => el.classList.toggle('active', el === btn));
     });
   });

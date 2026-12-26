@@ -9,7 +9,10 @@ import {
   syncWeeklyReset,
   recordLevelResult,
   evaluateBadges,
+  getCharSkinId,
+  resolveCharSkin,
 } from '../src/data/save.js';
+import { CHARACTER_ROSTER } from '../src/config.js';
 import { pickJumpAnim, pickSlideAnim } from '../src/core/anim-select.js';
 import { MOOD_ORDER } from '../src/core/constants.js';
 import {
@@ -249,5 +252,60 @@ describe('contextual & alternating jump / slide animation picker', () => {
       'slide'
     );
     expect(pickSlideAnim({ available: ['slide_roll'], hasGateAhead: true, speed: 17 })).toBe('slide_roll');
+  });
+});
+
+describe('character roster skins, age-free UI & Legend rules', () => {
+  it('contains no age labels anywhere in CHARACTER_ROSTER visible strings', () => {
+    const agePattern = /کودکی|نوجوانی|بزرگسالی|ساله|سالگی/;
+    for (const ch of CHARACTER_ROSTER) {
+      expect(ch.name).not.toMatch(agePattern);
+      expect(ch.era).not.toMatch(agePattern);
+      expect(ch.description).not.toMatch(agePattern);
+      if (Array.isArray(ch.skins)) {
+        for (const sk of ch.skins) {
+          expect(sk.label).not.toMatch(agePattern);
+        }
+      }
+    }
+  });
+
+  it('keeps Legend strictly English, dance-free, and celebrating with idle', () => {
+    const legend = CHARACTER_ROSTER.find((c) => c.id === 'legend');
+    expect(legend).toBeDefined();
+    expect(legend.name).toBe('Legend');
+    expect(legend.noDance).toBe(true);
+    expect(legend.modelDance).toBeNull();
+    expect(legend.celebrateAnim).toBe('idle');
+    expect(legend.unlockedByDefault).toBe(true);
+  });
+
+  it('equips every unlocked character and skin with run, walk, jump, and slide clips', () => {
+    for (const ch of CHARACTER_ROSTER.filter((c) => c.unlockedByDefault)) {
+      const variants = Array.isArray(ch.skins) && ch.skins.length > 0 ? ch.skins : [ch];
+      for (const sk of variants) {
+        const resolved = resolveCharSkin(ch, sk.id);
+        expect(resolved.modelRun).toBeTruthy();
+        expect(resolved.modelWalk).toBeTruthy();
+        expect(resolved.modelJump).toBeTruthy();
+        expect(resolved.modelSlide).toBeTruthy();
+        if (!resolved.noDance) {
+          expect(resolved.modelDance).toBeTruthy();
+        }
+      }
+    }
+  });
+
+  it('sanitizes selectedSkinByChar and resolves skins cleanly without breaking saveVersion', () => {
+    const s = migrateSave({
+      saveVersion: 3,
+      selectedSkinByChar: { nikan_child: 'edition2', mostafa: 'invalid_skin', ghost: 'x' },
+    });
+    expect(s.saveVersion).toBe(CURRENT_SAVE_VERSION);
+    expect(s.selectedSkinByChar).toEqual({ nikan_child: 'edition2' });
+    expect(getCharSkinId('nikan_child', s)).toBe('edition2');
+    expect(getCharSkinId('mostafa', s)).toBe('style1');
+    const mostafa = CHARACTER_ROSTER.find((c) => c.id === 'mostafa');
+    expect(resolveCharSkin(mostafa, 'style2').modelMesh).toBe('./assets/mostafa_s2_walk.glb');
   });
 });

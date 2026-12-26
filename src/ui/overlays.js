@@ -14,7 +14,15 @@ import {
   WEEKLY_MISSIONS,
   ACHIEVEMENTS,
 } from '../config.js';
-import { save, persistSave, getActiveChar, getActiveBoard, syncWeeklyReset, haptic } from '../data/save.js';
+import {
+  save,
+  persistSave,
+  getActiveChar,
+  getActiveBoard,
+  getCharSkinId,
+  syncWeeklyReset,
+  haptic,
+} from '../data/save.js';
 import { rt } from '../core/state.js';
 import { sfx, MUSIC_TRACKS } from '../systems/audio.js';
 import { applySelectedDance } from '../core/animations.js';
@@ -95,7 +103,7 @@ const OVERLAY_TEMPLATE = `
     <div class="menu-hero">
       <h1 class="hero-title">نیکان <span>ران</span></h1>
       <p id="menu-active-stage" class="hero-sub">مرحله ۱ · شروع در غروب</p>
-      <div id="menu-char-perk" class="char-perk-pill">نیکان (کودکی) · 🧲 آهنربای قوی‌تر برای خرس‌ها</div>
+      <div id="menu-char-perk" class="char-perk-pill">نیکان · 🧲 آهنربای قوی‌تر برای خرس‌ها</div>
       <div id="audio-hint-pill" class="audio-hint-pill">🔊 صدا با اولین لمس فعال می‌شود</div>
     </div>
 
@@ -160,7 +168,7 @@ const OVERLAY_TEMPLATE = `
       <div id="boards-grid" class="shop-grid"></div>
       <h3 class="shop-sec">ارتقای قدرت‌ها</h3>
       <div id="upgrades-grid" class="shop-list"></div>
-      <h3 class="shop-sec">💃 رقص‌های پیروزی (برای همه کاراکترها!)</h3>
+      <h3 class="shop-sec">💃 رقص‌های پیروزی (برای همه کاراکترها به جز Legend)</h3>
       <div id="dances-grid" class="shop-list"></div>
       <button id="btn-buy-board-charge" class="btn-primary full" style="margin-top:12px">خرید ۱ شارژ هاوربورد (🐻 60)</button>
     </div>
@@ -230,11 +238,11 @@ const OVERLAY_TEMPLATE = `
       <div class="drawer-head">
         <div>
           <div class="modal-kicker">GENERATIONS</div>
-          <h2>کاراکترهای نیکان</h2>
+          <h2>کاراکترهای بازی</h2>
         </div>
         <button id="btn-close-chars" class="icon-btn small" aria-label="بستن">✕</button>
       </div>
-      <p class="modal-desc">وقتی مدل‌های سه‌بعدی نوجوانی و بزرگسالی ساخته شوند، اینجا و در مپ‌های جدید باز می‌شوند.</p>
+      <p class="modal-desc">کاراکتر دلخواهت را انتخاب کن؛ اگر چند طرح دارد، از همان سطر طرح را عوض کن.</p>
       <div id="chars-grid" class="chars-grid"></div>
     </div>
   </section>
@@ -548,7 +556,8 @@ export function syncMenuStats() {
   dom.menuActiveStageEl.textContent = `مرحله ${rt.currentLevel.id} · ${rt.currentLevel.name}`;
   dom.btnPlayLabel.textContent = `شروع مرحله ${rt.currentLevel.id}`;
   const ch = getActiveChar();
-  if (dom.menuCharPerkEl) dom.menuCharPerkEl.textContent = `${ch.name} · ${ch.perkLabel || ''}`;
+  const displayName = ch.skinLabel ? `${ch.name} (${ch.skinLabel})` : ch.name;
+  if (dom.menuCharPerkEl) dom.menuCharPerkEl.textContent = `${displayName} · ${ch.perkLabel || ''}`;
 }
 
 export function syncMusicUI() {
@@ -890,10 +899,23 @@ export function renderCharsGrid(onSelectChar) {
   grid.innerHTML = CHARACTER_ROSTER.map((ch) => {
     const isActive = ch.id === save.selectedChar;
     const locked = !ch.unlockedByDefault;
+    const hasSkins = Array.isArray(ch.skins) && ch.skins.length > 1;
+    const activeSkinId = hasSkins ? getCharSkinId(ch.id) : null;
+    const skinPills = hasSkins
+      ? `<div class="skin-pills">${ch.skins
+          .map(
+            (sk) =>
+              `<button class="skin-pill ${sk.id === activeSkinId ? 'active' : ''}" data-skin-char="${ch.id}" data-skin-id="${sk.id}">${sk.label}</button>`
+          )
+          .join('')}</div>`
+      : '';
     return `
-      <div class="char-card ${isActive ? 'active' : ''} ${locked ? 'locked' : ''}" data-char-id="${ch.id}" style="${locked ? '' : 'cursor:pointer'}">
+      <div class="char-card ${isActive ? 'active' : ''} ${locked ? 'locked' : ''}" data-char-id="${ch.id}">
         <div class="char-info">
-          <h4>${ch.name}</h4>
+          <div class="char-head-row">
+            <h4>${ch.name}</h4>
+            ${skinPills}
+          </div>
           <div class="char-era">${ch.era}</div>
           <p class="char-desc">${locked ? ch.unlockHint : ch.description}</p>
         </div>
@@ -907,6 +929,22 @@ export function renderCharsGrid(onSelectChar) {
       </div>
     `;
   }).join('');
+
+  grid.querySelectorAll('[data-skin-char]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const charId = btn.dataset.skinChar;
+      const skinId = btn.dataset.skinId;
+      save.selectedSkinByChar = save.selectedSkinByChar || {};
+      const alreadyActive = save.selectedChar === charId && getCharSkinId(charId) === skinId;
+      save.selectedChar = charId;
+      save.selectedSkinByChar[charId] = skinId;
+      persistSave();
+      renderCharsGrid(onSelectChar);
+      if (!alreadyActive) onSelectChar();
+      haptic(14);
+    });
+  });
 
   grid.querySelectorAll('[data-select-char]').forEach((btn) => {
     btn.addEventListener('click', (e) => {

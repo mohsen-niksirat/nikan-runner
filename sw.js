@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-d0c0444fd8';
+const CACHE_VERSION = 'nikan-run-209407ffe0';
 
 // <AUTO-ASSETS-START>
 const CORE_ASSETS = [
@@ -14,11 +14,16 @@ const CORE_ASSETS = [
   './assets/fereshteh_jump.glb',
   './assets/fereshteh_run.glb',
   './assets/fereshteh_walk.glb',
+  './assets/legend_run.glb',
+  './assets/legend_walk.glb',
+  './assets/mostafa_s1_walk.glb',
+  './assets/mostafa_s2_walk.glb',
   './assets/nikan_dance.glb',
   './assets/nikan_jump.glb',
   './assets/nikan_run.glb',
   './assets/nikan_slide.glb',
   './assets/nikan_walk.glb',
+  './assets/nikan3_walk.glb',
   './assets/prop_barrier.glb',
   './assets/prop_jeep.glb',
   './assets/prop_teddy_coin.glb',
@@ -33,8 +38,11 @@ const CORE_ASSETS = [
   './assets/shared_hit.glb',
   './assets/shared_hurdle.glb',
   './assets/shared_idle.glb',
+  './assets/shared_jump.glb',
   './assets/shared_knockdown.glb',
+  './assets/shared_run.glb',
   './assets/shared_slide_roll.glb',
+  './assets/shared_slide.glb',
   './assets/yaser_dance.glb',
   './assets/yaser_jump.glb',
   './assets/yaser_run.glb',

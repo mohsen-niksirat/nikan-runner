@@ -30,6 +30,7 @@ export function createDefaultSave() {
     starsByLevel: {},
     levelBestScores: {},
     selectedChar: CHARACTER_ROSTER[0].id,
+    selectedSkinByChar: {},
     moodMode: 'auto',
     cameraMode: 'cinematic',
     graphicsQuality: 'auto',
@@ -168,6 +169,7 @@ export function migrateSave(rawParsed) {
     weeklyStats: { ...defaults.weeklyStats, ...toSafeObj(data.weeklyStats) },
     claimedWeekly: Array.isArray(data.claimedWeekly) ? data.claimedWeekly.filter((x) => typeof x === 'string') : [],
     earnedBadges: Array.isArray(data.earnedBadges) ? data.earnedBadges.filter((x) => typeof x === 'string') : [],
+    selectedSkinByChar: sanitizeSkinMap(data.selectedSkinByChar),
     lastSeenVersion: typeof data.lastSeenVersion === 'string' ? data.lastSeenVersion : '',
     hasSeenSwipeTip: !!data.hasSeenSwipeTip,
     shareCtaEnabled: data.shareCtaEnabled !== false,
@@ -328,8 +330,47 @@ export function getDailyChallengeLevel(key = getTodayKey()) {
   };
 }
 
+function sanitizeSkinMap(raw) {
+  const obj = toSafeObj(raw);
+  const out = {};
+  for (const ch of CHARACTER_ROSTER) {
+    if (!Array.isArray(ch.skins) || ch.skins.length === 0) continue;
+    const requested = obj[ch.id];
+    if (typeof requested === 'string' && ch.skins.some((s) => s.id === requested)) {
+      out[ch.id] = requested;
+    }
+  }
+  return out;
+}
+
+export function getCharSkinId(charId, targetSave = save) {
+  const ch = CHARACTER_ROSTER.find((c) => c.id === charId);
+  if (!ch || !Array.isArray(ch.skins) || ch.skins.length === 0) return 'default';
+  const picked = targetSave?.selectedSkinByChar?.[charId];
+  return ch.skins.some((s) => s.id === picked) ? picked : ch.skins[0].id;
+}
+
+export function resolveCharSkin(charObj, skinId) {
+  if (!charObj) return CHARACTER_ROSTER[0];
+  if (!Array.isArray(charObj.skins) || charObj.skins.length === 0) {
+    return { ...charObj, skinId: 'default', skinLabel: '' };
+  }
+  const skin = charObj.skins.find((s) => s.id === skinId) || charObj.skins[0];
+  return {
+    ...charObj,
+    ...skin,
+    id: charObj.id,
+    name: charObj.name,
+    noDance: !!charObj.noDance,
+    celebrateAnim: charObj.celebrateAnim || null,
+    skinId: skin.id,
+    skinLabel: skin.label,
+  };
+}
+
 export function getActiveChar() {
-  return CHARACTER_ROSTER.find((c) => c.id === save.selectedChar) || CHARACTER_ROSTER[0];
+  const base = CHARACTER_ROSTER.find((c) => c.id === save.selectedChar) || CHARACTER_ROSTER[0];
+  return resolveCharSkin(base, save.selectedSkinByChar?.[base.id]);
 }
 
 export function getActiveBoard() {
