@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-d357d228db';
+const CACHE_VERSION = 'nikan-run-356569161c';
 
 // <AUTO-ASSETS-START>
 const CORE_ASSETS = [
@@ -37,6 +37,8 @@ const CORE_ASSETS = [
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-maskable-192.png',
+  './icons/icon-maskable-512.png',
   './icons/icon.svg',
   './index.html',
   './manifest.webmanifest',

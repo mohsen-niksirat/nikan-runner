@@ -114,3 +114,13 @@ loadCharacter();
 loadChaser();
 loadProps();
 startLoop();
+
+// Handle PWA manifest shortcut deep links (?shortcut=leaderboard)
+try {
+  const sc = new URLSearchParams(window.location.search).get('shortcut');
+  if (sc === 'leaderboard') {
+    document.getElementById('btn-open-board')?.click();
+  }
+} catch {
+  /* ignore */
+}
