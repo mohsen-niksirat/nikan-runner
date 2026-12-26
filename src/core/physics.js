@@ -10,6 +10,7 @@ import { save, persistSave, getActiveChar, getActiveBoard, haptic } from '../dat
 import { rt } from './state.js';
 import { sfx } from '../systems/audio.js';
 import { animCtx, playAnim } from './animations.js';
+import { pickJumpAnim, pickSlideAnim } from './anim-select.js';
 import { spawnBurst, hoverboardGroup, applyEquippedBoardStyle, ghostGroup } from '../world/scene.js';
 import { obstacles, releaseObstacle } from '../systems/obstacles.js';
 import { computeDifficultyState } from '../systems/spawn.js';
@@ -81,12 +82,32 @@ export function doJump(onToast) {
       // Crisp ollie spark burst under the deck; procedural grab/tuck handles the pose!
       _vImpact.set(rt.playerX, rt.playerY + 0.12, 0.25);
       spawnBurst(_vImpact, getActiveBoard().glowColor, 10, 6.0);
-    } else if (animCtx.isRigged && animCtx.animActions.hurdle) {
-      playAnim('hurdle', 1.45, 0.06);
-    } else if (animCtx.isRigged && animCtx.animActions.jump) {
-      const ch = getActiveChar();
-      playAnim('jump', ch.jumpTimeScale || 1.32, 0.06);
-      if (ch.jumpStartSec) animCtx.animActions.jump.time = ch.jumpStartSec;
+    } else if (animCtx.isRigged) {
+      const hasLowAhead = obstacles.some(
+        (o) =>
+          (o.userData.type === 'low' || o.userData.type === 'pit') &&
+          Math.abs(o.position.x - rt.playerX) < 1.25 &&
+          o.position.z < 1.0 &&
+          o.position.z > -12.0
+      );
+      const avail = ['hurdle', 'jump'].filter((k) => !!animCtx.animActions[k]);
+      const chosen = pickJumpAnim({
+        available: avail,
+        hasLowAhead,
+        superJump: rt.sneakerTimer > 0,
+        onElevated: rt.groundY > 0.3,
+        lastJump: rt.lastJumpAnim || '',
+      });
+      if (chosen) {
+        rt.lastJumpAnim = chosen;
+        if (chosen === 'hurdle') {
+          playAnim('hurdle', 1.45, 0.06);
+        } else {
+          const ch = getActiveChar();
+          playAnim('jump', ch.jumpTimeScale || 1.32, 0.06);
+          if (ch.jumpStartSec) animCtx.animActions.jump.time = ch.jumpStartSec;
+        }
+      }
     }
   } else {
     rt.jumpBuffer = INPUT_BUFFER_SEC;
@@ -112,12 +133,28 @@ export function doSlide(onToast) {
   if (rt.activeBoardTimer > 0) {
     _vImpact.set(rt.playerX, rt.playerY + 0.18, 0.35);
     spawnBurst(_vImpact, getActiveBoard().glowColor, 8, 5.2);
-  } else if (wasAirborne && animCtx.isRigged && animCtx.animActions.dive) {
-    playAnim('dive', 2.0, 0.06);
-  } else if (animCtx.isRigged && animCtx.animActions.slide) {
-    playAnim('slide', 1.55, 0.06);
-  } else if (animCtx.isRigged && animCtx.animActions.slide_roll) {
-    playAnim('slide_roll', 2.4, 0.08);
+  } else if (animCtx.isRigged) {
+    const hasGateAhead = obstacles.some(
+      (o) =>
+        (o.userData.type === 'high' || o.userData.type === 'swing') &&
+        Math.abs(o.position.x - rt.playerX) < 1.25 &&
+        o.position.z < 1.0 &&
+        o.position.z > -13.0
+    );
+    const avail = ['dive', 'slide', 'slide_roll'].filter((k) => !!animCtx.animActions[k]);
+    const chosen = pickSlideAnim({
+      available: avail,
+      wasAirborne,
+      hasGateAhead,
+      speed: rt.speed,
+      lastSlide: rt.lastSlideAnim || '',
+    });
+    if (chosen) {
+      rt.lastSlideAnim = chosen;
+      if (chosen === 'dive') playAnim('dive', 2.0, 0.06);
+      else if (chosen === 'slide') playAnim('slide', 1.55, 0.06);
+      else playAnim('slide_roll', 2.4, 0.08);
+    }
   }
 }
 

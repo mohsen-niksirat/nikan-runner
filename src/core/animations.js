@@ -9,9 +9,10 @@ import { rt } from './state.js';
 import { sharedLoader, characterAnchor, ghostGroup, ghostBody, ghostHead } from '../world/scene.js';
 
 export const SHARED_EXTRA_CLIPS = [
-  { key: 'hurdle', url: './assets/shared_hurdle.glb', once: true, yawOffset: 0 },
+  // Compensate baked Hips yaw discovered via glTF inspection (hurdle -15.7..+3.4°, hit -58.5..-72.9°)
+  { key: 'hurdle', url: './assets/shared_hurdle.glb', once: true, yawOffset: (8 * Math.PI) / 180 },
   { key: 'dive', url: './assets/shared_dive.glb', once: true, yawOffset: 0 },
-  { key: 'hit', url: './assets/shared_hit.glb', once: true, yawOffset: 0 },
+  { key: 'hit', url: './assets/shared_hit.glb', once: true, yawOffset: (63 * Math.PI) / 180 },
   { key: 'knockdown', url: './assets/shared_knockdown.glb', once: true, yawOffset: 0 },
   { key: 'slide_roll', url: './assets/shared_slide_roll.glb', once: true, yawOffset: 0 },
   { key: 'idle', url: './assets/shared_idle.glb', once: false, yawOffset: 0 },

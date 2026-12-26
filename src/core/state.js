@@ -25,6 +25,8 @@ export const rt = {
   slowMoTimer: 0,
   coyoteTimer: 0,
   slideBuffer: 0,
+  lastJumpAnim: '',
+  lastSlideAnim: '',
 
   celebrateTimer: 0,
   celebrateConfettiTimer: 0,

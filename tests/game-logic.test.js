@@ -10,6 +10,7 @@ import {
   recordLevelResult,
   evaluateBadges,
 } from '../src/data/save.js';
+import { pickJumpAnim, pickSlideAnim } from '../src/core/anim-select.js';
 import { MOOD_ORDER } from '../src/core/constants.js';
 import {
   MAX_COMBO_MULTIPLIER,
@@ -227,5 +228,26 @@ describe('Persian Saturday weekly reset, level records & badges', () => {
     const earned = evaluateBadges(s).map((b) => b.id);
     expect(earned).toContain('first_win');
     expect(earned).toContain('rank_s');
+  });
+});
+
+describe('contextual & alternating jump / slide animation picker', () => {
+  it('prefers hurdle over low barriers, jump for super-sneakers/ramps, and avoids repeats on open road', () => {
+    expect(pickJumpAnim({ available: ['hurdle', 'jump'], hasLowAhead: true, rng: () => 0.2 })).toBe('hurdle');
+    expect(pickJumpAnim({ available: ['hurdle', 'jump'], superJump: true, rng: () => 0.2 })).toBe('jump');
+    expect(pickJumpAnim({ available: ['hurdle', 'jump'], onElevated: true, rng: () => 0.1 })).toBe('jump');
+    expect(pickJumpAnim({ available: ['hurdle', 'jump'], lastJump: 'hurdle', rng: () => 0.5 })).toBe('jump');
+    expect(pickJumpAnim({ available: ['hurdle', 'jump'], lastJump: 'jump', rng: () => 0.5 })).toBe('hurdle');
+  });
+
+  it('picks dive when airborne, varies slide/slide_roll under gates & open road, and handles single-clip characters', () => {
+    expect(pickSlideAnim({ available: ['dive', 'slide', 'slide_roll'], wasAirborne: true })).toBe('dive');
+    expect(pickSlideAnim({ available: ['slide', 'slide_roll'], lastSlide: 'slide', rng: () => 0.3 })).toBe(
+      'slide_roll'
+    );
+    expect(pickSlideAnim({ available: ['slide', 'slide_roll'], lastSlide: 'slide_roll', rng: () => 0.3 })).toBe(
+      'slide'
+    );
+    expect(pickSlideAnim({ available: ['slide_roll'], hasGateAhead: true, speed: 17 })).toBe('slide_roll');
   });
 });

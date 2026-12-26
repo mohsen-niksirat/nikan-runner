@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-92f92cf6a3';
+const CACHE_VERSION = 'nikan-run-1b83d100f5';
 
 // <AUTO-ASSETS-START>
 const CORE_ASSETS = [
@@ -49,6 +49,7 @@ const CORE_ASSETS = [
   './index.html',
   './manifest.webmanifest',
   './src/config.js',
+  './src/core/anim-select.js',
   './src/core/animations.js',
   './src/core/constants.js',
   './src/core/loop.js',
