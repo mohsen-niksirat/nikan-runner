@@ -894,13 +894,30 @@ export function renderMissions() {
   }
 }
 
+let _portraitsPreloaded = false;
+function preloadCharacterPortraits() {
+  if (_portraitsPreloaded) return;
+  _portraitsPreloaded = true;
+  for (const ch of CHARACTER_ROSTER) {
+    if (!ch.unlockedByDefault) continue;
+    const urls = [ch.previewImg, ...(Array.isArray(ch.skins) ? ch.skins.map((s) => s.previewImg) : [])].filter(Boolean);
+    for (const url of new Set(urls)) {
+      const img = new Image();
+      img.src = url;
+    }
+  }
+}
+
 export function renderCharsGrid(onSelectChar) {
+  preloadCharacterPortraits();
   const grid = document.getElementById('chars-grid');
   grid.innerHTML = CHARACTER_ROSTER.map((ch) => {
     const isActive = ch.id === save.selectedChar;
     const locked = !ch.unlockedByDefault;
     const hasSkins = Array.isArray(ch.skins) && ch.skins.length > 1;
     const activeSkinId = hasSkins ? getCharSkinId(ch.id) : null;
+    const activeSkin = hasSkins ? ch.skins.find((s) => s.id === activeSkinId) || ch.skins[0] : ch;
+    const thumbSrc = activeSkin.previewImg || ch.previewImg || '';
     const skinPills = hasSkins
       ? `<div class="skin-pills">${ch.skins
           .map(
@@ -909,8 +926,13 @@ export function renderCharsGrid(onSelectChar) {
           )
           .join('')}</div>`
       : '';
+    const thumbHtml =
+      !locked && thumbSrc
+        ? `<div class="char-thumb" data-thumb-char="${ch.id}"><img src="${thumbSrc}" alt="${ch.name}" width="68" height="68" /></div>`
+        : `<div class="char-thumb locked" aria-hidden="true"><span>🔒</span></div>`;
     return `
       <div class="char-card ${isActive ? 'active' : ''} ${locked ? 'locked' : ''}" data-char-id="${ch.id}">
+        ${thumbHtml}
         <div class="char-info">
           <div class="char-head-row">
             <h4>${ch.name}</h4>
@@ -942,6 +964,19 @@ export function renderCharsGrid(onSelectChar) {
       persistSave();
       renderCharsGrid(onSelectChar);
       if (!alreadyActive) onSelectChar();
+      haptic(14);
+    });
+  });
+
+  grid.querySelectorAll('[data-thumb-char]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const id = el.dataset.thumbChar;
+      if (!id || id === save.selectedChar) return;
+      save.selectedChar = id;
+      persistSave();
+      renderCharsGrid(onSelectChar);
+      onSelectChar();
       haptic(14);
     });
   });

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'nikan-run-209407ffe0';
+const CACHE_VERSION = 'nikan-run-325a4d86be';
 
 // <AUTO-ASSETS-START>
 const CORE_ASSETS = [
@@ -24,6 +24,15 @@ const CORE_ASSETS = [
   './assets/nikan_slide.glb',
   './assets/nikan_walk.glb',
   './assets/nikan3_walk.glb',
+  './assets/portraits/amin.webp',
+  './assets/portraits/fereshteh.webp',
+  './assets/portraits/legend.webp',
+  './assets/portraits/mostafa_1.webp',
+  './assets/portraits/mostafa_2.webp',
+  './assets/portraits/nikan_1.webp',
+  './assets/portraits/nikan_2.webp',
+  './assets/portraits/reyhaneh.webp',
+  './assets/portraits/yaser.webp',
   './assets/prop_barrier.glb',
   './assets/prop_jeep.glb',
   './assets/prop_teddy_coin.glb',

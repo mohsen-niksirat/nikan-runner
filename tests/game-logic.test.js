@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   CURRENT_SAVE_VERSION,
@@ -292,6 +294,9 @@ describe('character roster skins, age-free UI & Legend rules', () => {
         if (!resolved.noDance) {
           expect(resolved.modelDance).toBeTruthy();
         }
+        expect(resolved.previewImg).toMatch(/^\.\/assets\/portraits\/.+\.webp$/);
+        const abs = path.resolve(process.cwd(), resolved.previewImg.replace(/^\.\//, ''));
+        expect(fs.existsSync(abs)).toBe(true);
       }
     }
   });
